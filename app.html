@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>DeviceKnight Dashboard</title>
+<style>body{font-family:system-ui;background:#07111f;color:#fff;margin:0;padding:24px}main{max-width:900px;margin:auto}.card{background:#10233d;border-radius:16px;padding:20px;margin:16px 0}input,button{font-size:18px;padding:14px;border-radius:10px;border:0;margin:6px 0;width:100%}button{background:#e5482e;color:#fff;font-weight:700;cursor:pointer}.device{background:#07111f;padding:12px;border-radius:10px;margin:8px 0}a{color:#ffb199}</style></head>
+<body><main><h1>DeviceKnight</h1><p>Every device. Guarded, inventoried, up to date.</p>
+<div class=card id=register><h2>Claim your Founding 50 spot</h2><input id=email placeholder=Email><input id=home placeholder="Home name"><button onclick=reg()>Register</button></div>
+<div class=card id=dash style=display:none><h2 id=title>Your dashboard</h2><p>Your code: <b id=code></b></p>
+<p>1. <a href="/downloads/DeviceKnight.exe">Download DeviceKnight</a><br>2. Double-click it and paste your code<br>3. Results appear here automatically</p>
+<button onclick=scan()>Scan now</button><p id=status>Waiting for first scan…</p><div id=devices></div></div>
+<script>
+let code=localStorage.dkcode||'';
+async function reg(){let r=await fetch('/.netlify/functions/api',{method:'POST',body:JSON.stringify({action:'register',email:email.value,home:home.value})});let d=await r.json();code=d.code;localStorage.dkcode=code;show()}
+function show(){register.style.display='none';dash.style.display='block';document.getElementById('code').textContent=code;poll();setInterval(poll,5000)}
+async function scan(){await fetch('/.netlify/functions/api',{method:'POST',body:JSON.stringify({action:'scan',code})});status.textContent='Scan requested. Run DeviceKnight on your home computer.'}
+async function poll(){if(!code)return;let r=await fetch('/.netlify/functions/api?code='+code);if(!r.ok)return;let d=await r.json();
+ status.textContent=d.devices.length?d.devices.length+' devices found. Updated '+(d.updated||''):'Waiting for first scan…';
+ devices.innerHTML=d.devices.map(x=>'<div class=device><b>'+(x.hostname||x.name||x.ip||'Device')+'</b><br>'+(x.device_type||x.type||'')+' '+(x.manufacturer||x.vendor||'')+'<br>'+(x.ip||'')+' '+(x.mac||'')+'</div>').join('')}
+if(code)show();
+</script></main></body></html>
