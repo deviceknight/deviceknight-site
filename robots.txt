@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://deviceknight.com/sitemap.xml
