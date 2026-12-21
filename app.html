@@ -14,4 +14,4 @@ async function poll(){if(!code)return;let r=await fetch('/.netlify/functions/api
  status.textContent=d.devices.length?d.devices.length+' devices found. Updated '+(d.updated||''):'Waiting for first scan…';
  devices.innerHTML=d.devices.map(x=>'<div class=device><b>'+(x.hostname||x.name||x.ip||'Device')+'</b><br>'+(x.device_type||x.type||'')+' '+(x.manufacturer||x.vendor||'')+'<br>'+(x.ip||'')+' '+(x.mac||'')+'</div>').join('')}
 if(code)show();
-</script></main></body></html>
+</script></main><p><b>Windows warning?</b> Click <b>More info</b>, then <b>Run anyway</b>. DeviceKnight is new, so Windows does not recognize it yet.</p></body></html>
