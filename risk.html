@@ -1,0 +1,78 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why your home network is at risk — DeviceKnight</title>
+<meta name="description" content="The average home now has 24 connected devices. Every camera, TV, printer and router is a door. DeviceKnight finds them all, watches for risks, and keeps them up to date.">
+<link rel="canonical" href="https://deviceknight.com/risk.html">
+<meta property="og:title" content="How many doors does your home have?"><meta property="og:image" content="https://deviceknight.com/images/risk-home.webp"><meta property="og:description" content="24 connected devices in the average home. 50+ in a busy family home. Each one needs watching.">
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0b1220;color:#eef2ff;margin:0;padding:24px;line-height:1.6}
+.wrap{max-width:920px;margin:24px auto}nav a{color:#f5c542;margin-right:16px;text-decoration:none;font-weight:600}
+h1{font-size:clamp(32px,6vw,52px);line-height:1.08;margin:18px 0}h2{font-size:28px;margin:42px 0 10px}
+.lede{font-size:20px;color:#c7d2ea}.muted{color:#aebbd6}.gold{color:#f5c542}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:24px 0}
+.card{background:#141d31;border:1px solid #2a3a5c;border-radius:16px;padding:20px}
+.big{font-size:44px;font-weight:800;color:#f5c542;line-height:1}
+.btn{display:inline-block;background:#f5c542;color:#111827;font-weight:800;text-decoration:none;padding:15px 22px;border-radius:12px;margin:10px 10px 0 0}
+.btn2{display:inline-block;border:1px solid #f5c542;color:#f5c542;font-weight:700;text-decoration:none;padding:14px 21px;border-radius:12px;margin-top:10px}
+input[type=range]{width:100%;accent-color:#f5c542;height:36px}
+.door{display:inline-block;width:14px;height:22px;border:2px solid #f5c542;border-radius:3px;margin:3px;vertical-align:middle}
+.door.open{border-color:#ff7a7a;background:rgba(255,122,122,.25)}
+ul{padding-left:20px}li{margin:8px 0}.src{font-size:13px;color:#8fa0c2}.src a{color:#aebbd6}
+.callout{border-left:4px solid #f5c542;background:#141d31;padding:18px 20px;border-radius:0 16px 16px 0;margin:24px 0}
+</style></head><body><main class="wrap">
+<nav><a href="/">DeviceKnight</a><a href="/example.html">Example dashboard</a><a href="/security.html">How the scan works</a><a href="/privacy.html">Privacy</a><a href="/app.html">Get started</a></nav>
+
+<h1>How many doors does your home have?</h1>
+<p class="lede">You lock your front door every night. But your home now has dozens of other doors — every camera, TV, printer, thermostat, doorbell and router connected to your Wi-Fi. Most families have never counted them. Criminals have.</p>
+
+<figure style="margin:24px 0"><img src="/images/risk-home.webp" alt="A connected home at night: dozens of devices linked to the router, one forgotten camera letting an intruder reach the family laptop, guarded by the DeviceKnight shield" style="width:100%;border-radius:16px;border:1px solid #2a3a5c"><figcaption class="muted" style="font-size:14px;margin-top:8px">One forgotten camera can be the door to everything else — laptops, phones, photos, banking.</figcaption></figure>
+<div class="grid">
+<div class="card"><div class="big">24</div><p>connected devices in the <b>average home</b> in 2026, up from 22 the year before.</p></div>
+<div class="card"><div class="big">50+</div><p>devices in a busy family home — five people, phones, tablets, TVs, cameras, game consoles, appliances. Twice the average, twice the doors.</p></div>
+<div class="card"><div class="big">260,000+</div><p>home routers and devices hijacked into one criminal botnet, confirmed by the FBI and NSA in 2024.</p></div>
+<div class="card"><div class="big">60%</div><p>of small businesses that suffer a major cyberattack close within six months.</p></div>
+</div>
+
+<section class="card" aria-label="Count your doors">
+<h2 style="margin-top:0">Count your doors</h2>
+<p class="muted">Drag to guess how many devices are on your network. Most people guess 6. The scan usually finds far more.</p>
+<input type="range" id="n" min="1" max="80" value="24" aria-label="Number of connected devices">
+<p><b id="count">24 devices</b> <span class="muted" id="verdict">— that's the average home.</span></p>
+<div id="doors" aria-hidden="true"></div>
+<p class="muted" id="openmsg"></p>
+</section>
+
+<h2>Why one forgotten device is enough</h2>
+<p>Attackers don't need your laptop. They need the weakest thing on your network — the camera nobody updated, the old router in the closet, the smart TV that stopped getting security fixes years ago. From there they can:</p>
+<ul>
+<li><b>Watch and listen</b> — cameras, doorbells and baby monitors with weak or default passwords.</li>
+<li><b>Steal</b> — reach the computers and phones that hold banking, photos, tax records and work files.</li>
+<li><b>Hide behind you</b> — route fraud and attacks through your connection, so it looks like it came from your home.</li>
+<li><b>Lock you out</b> — ransomware that freezes a family's photos or a business's files, then demands payment.</li>
+</ul>
+<div class="callout"><b>The uncomfortable truth:</b> you can't protect devices you don't know you have. No antivirus on one computer watches the other 23 doors.</div>
+
+<h2>For small businesses, it's survival</h2>
+<p>A home office, clinic, shop or restaurant runs on connected things too — registers, printers, cameras, phones, card readers. Recovery from a serious incident commonly runs into six figures once downtime is counted, and most small firms that take a major hit never reopen. The businesses that survive are the ones that knew what was on their network <i>before</i> something went wrong.</p>
+
+<h2>What DeviceKnight does about it</h2>
+<div class="grid">
+<div class="card"><b class="gold">1. We find every device</b><p class="muted">One scan lists everything on your network in plain English — name, type, maker, and what's unknown.</p></div>
+<div class="card"><b class="gold">2. We watch for risks</b><p class="muted">Unknown devices, outdated firmware, and gear that needs attention — flagged before they become a problem.</p></div>
+<div class="card"><b class="gold">3. We keep them up to date</b><p class="muted">Updates handled for you, with a human to call when something looks wrong. You go about life. We do the IT work.</p></div>
+</div>
+<p>No traffic inspection. No guessing passwords. No logging in to your devices. Just a clear inventory that belongs to you — see <a class="gold" href="/security.html">exactly how the scan works</a>.</p>
+
+<a class="btn" href="/app.html">Register free and count your doors</a>
+<a class="btn2" href="/example.html">See an example dashboard</a>
+<p class="muted">Founding 50: free until launch, then a founding discount. No card required.</p>
+
+<p class="src">Sources: Bitdefender &amp; NETGEAR 2026 IoT Security Landscape Report (24 devices per home, ~10.4 million homes, Jan–Sep 2026); FBI/NSA joint advisory, Sep 2024 (260,000+ device botnet); industry surveys on small-business closures after major attacks. Figures describe reported averages, not any individual home.</p>
+</main>
+<script>
+var n=document.getElementById('n'),c=document.getElementById('count'),v=document.getElementById('verdict'),d=document.getElementById('doors'),o=document.getElementById('openmsg');
+function draw(){var x=+n.value;c.textContent=x+' devices';
+v.textContent=x<15?'— fewer than average. Are you sure? Most people undercount.':x<35?'— right around the average home.':x<55?'— a busy family home. Every one is a door to watch.':'— that is a small business worth of doors.';
+var h='';for(var i=0;i<x;i++){h+='<span class="door'+(i%9===8?' open':'')+'"></span>'}d.innerHTML=h;
+o.textContent='If even 1 in 9 is forgotten or out of date, that is about '+Math.max(1,Math.round(x/9))+' open door'+(Math.round(x/9)>1?'s':'')+' in your home right now.';}
+n.addEventListener('input',draw);draw();
+</script></body></html>
