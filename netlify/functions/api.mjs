@@ -10,5 +10,8 @@ export default async (req) => {
   rec.devices=body.inventory.devices||body.inventory||[]; rec.updated=new Date().toISOString(); rec.scanRequested=false; await store.setJSON(body.code,rec); return Response.json({ok:true,count:rec.devices.length})}
  if(body.action==="scan"){const rec=await store.get(body.code,{type:"json"}); if(!rec) return Response.json({error:"bad code"},{status:404});
   rec.scanRequested=true; await store.setJSON(body.code,rec); return Response.json(rec)}
+ if(body.action==="update-request"){const rec=await store.get(body.code,{type:"json"}); if(!rec) return Response.json({error:"bad code"},{status:404});
+  rec.updateRequests=rec.updateRequests||[]; const r={device:String(body.device||"Device").slice(0,120),requested:new Date().toISOString(),status:"queued"};
+  rec.updateRequests.push(r); await store.setJSON(body.code,rec); return Response.json({ok:true,request:r})}
  return Response.json({error:"bad action"},{status:400})
 };
