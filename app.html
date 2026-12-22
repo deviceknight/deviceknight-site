@@ -1,17 +1,27 @@
-<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>DeviceKnight Dashboard</title>
-<style>body{font-family:system-ui;background:#07111f;color:#fff;margin:0;padding:24px}main{max-width:900px;margin:auto}.card{background:#10233d;border-radius:16px;padding:20px;margin:16px 0}input,button{font-size:18px;padding:14px;border-radius:10px;border:0;margin:6px 0;width:100%}button{background:#e5482e;color:#fff;font-weight:700;cursor:pointer}.device{background:#07111f;padding:12px;border-radius:10px;margin:8px 0}a{color:#ffb199}</style></head>
-<body><main><h1>DeviceKnight</h1><p>Every device. Guarded, inventoried, up to date.</p>
-<div class=card id=register><h2>Claim your Founding 50 spot</h2><input id=email placeholder=Email><input id=home placeholder="Home name"><button onclick=reg()>Register</button></div>
-<div class=card id=dash style=display:none><h2 id=title>Your dashboard</h2><p>Your code: <b id=code></b></p>
-<p>1. <a href="/downloads/DeviceKnight.exe">Download DeviceKnight</a><br>2. Double-click it and paste your code<br>3. Results appear here automatically</p>
-<button onclick=scan()>Scan now</button><p id=status>Waiting for first scan…</p><div id=devices></div></div>
-<script>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DeviceKnight — Get started</title>
+<style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0b1220;color:#eef2ff;margin:0;padding:24px}.wrap{max-width:680px;margin:40px auto}.card{background:#141d31;border:1px solid #2a3a5c;border-radius:18px;padding:28px}h1{font-size:32px;margin:0 0 10px}h2{margin-top:0}p{line-height:1.55;color:#c7d2ea}label{display:block;margin:16px 0 6px;font-weight:650}input{width:100%;box-sizing:border-box;padding:14px;border-radius:10px;border:1px solid #3a4d75;background:#0b1220;color:white;font-size:17px}button,.download{display:block;width:100%;box-sizing:border-box;text-align:center;margin-top:20px;padding:16px;border:0;border-radius:12px;background:#f5c542;color:#111827;font-size:18px;font-weight:800;cursor:pointer;text-decoration:none}.secondary{background:#243454;color:#eef2ff;font-size:16px}.steps{background:#0b1220;border-radius:12px;padding:6px 20px;margin:20px 0}.steps li{margin:14px 0;line-height:1.5}.warn{border-left:4px solid #f5c542;padding-left:14px}.small{font-size:14px;color:#93a4c4}.device{padding:12px 0;border-bottom:1px solid #2a3a5c}.error{color:#fda4af}</style></head>
+<body><main class="wrap">
+<section class="card" id="register"><h1>Register first</h1><p>This creates your dashboard and your personal DeviceKnight download. That way, the program already knows your home — <b>you will not be asked for a code.</b></p>
+<label for="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+<label for="home">Name for your home</label><input id="home" placeholder="Example: Lake House">
+<button onclick="reg()">Create my dashboard</button><p class="error" id="error"></p><p class="small">Free for the Founding 50 until launch. No payment now.</p></section>
+
+<section class="card" id="dash" style="display:none"><h1 id="title">Your dashboard</h1><p>You're registered. Now download <b>your personal copy</b> of DeviceKnight. It is already linked to this dashboard.</p>
+<a class="download" id="download" href="/downloads/DeviceKnight.exe">Download DeviceKnight for my home</a>
+<div class="steps"><ol>
+<li>Click the download button above.</li>
+<li>Open the downloaded file on a computer connected to your home network.</li>
+<li class="warn"><b>If Windows shows a warning:</b> click <b>More info</b>, then <b>Run anyway</b>.</li>
+<li>That's it. <b>No code to enter.</b> Your devices will appear below automatically.</li>
+</ol></div>
+<p id="status">Waiting for your first scan…</p><div id="devices"></div>
+<button class="secondary" onclick="poll()">I've run it — check again</button>
+<p class="small">Support reference: <span id="code"></span></p></section>
+</main><script>
 let code=localStorage.dkcode||'';
-async function reg(){let r=await fetch('/.netlify/functions/api',{method:'POST',body:JSON.stringify({action:'register',email:email.value,home:home.value})});let d=await r.json();code=d.code;localStorage.dkcode=code;show()}
-function show(){register.style.display='none';dash.style.display='block';document.getElementById('code').textContent=code;poll();setInterval(poll,5000)}
-async function scan(){await fetch('/.netlify/functions/api',{method:'POST',body:JSON.stringify({action:'scan',code})});status.textContent='Scan requested. Run DeviceKnight on your home computer.'}
-async function poll(){if(!code)return;let r=await fetch('/.netlify/functions/api?code='+code);if(!r.ok)return;let d=await r.json();
- status.textContent=d.devices.length?d.devices.length+' devices found. Updated '+(d.updated||''):'Waiting for first scan…';
- devices.innerHTML=d.devices.map(x=>'<div class=device><b>'+(x.hostname||x.name||x.ip||'Device')+'</b><br>'+(x.device_type||x.type||'')+' '+(x.manufacturer||x.vendor||'')+'<br>'+(x.ip||'')+' '+(x.mac||'')+'</div>').join('')}
+async function reg(){error.textContent='';if(!email.value.includes('@')||!home.value.trim()){error.textContent='Please enter your email and a name for your home.';return}
+let r=await fetch('/.netlify/functions/api',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'register',email:email.value.trim(),home:home.value.trim()})});let d=await r.json();if(!r.ok||!d.code){error.textContent='Registration did not work. Please try again.';return}code=d.code;localStorage.dkcode=code;localStorage.dkhome=d.home;show()}
+function show(){register.style.display='none';dash.style.display='block';title.textContent=(localStorage.dkhome||'Your home')+' dashboard';document.getElementById('code').textContent=code;let a=document.getElementById('download');a.download='DeviceKnight-'+code+'.exe';poll();setInterval(poll,5000)}
+async function poll(){if(!code)return;let r=await fetch('/.netlify/functions/api?code='+encodeURIComponent(code));if(!r.ok)return;let d=await r.json();if(d.home){localStorage.dkhome=d.home;title.textContent=d.home+' dashboard'}let list=d.devices||[];status.textContent=list.length?list.length+' device(s) found. Last scan: '+(d.updated?new Date(d.updated).toLocaleString():''):'Waiting for your first scan…';devices.innerHTML=list.map(x=>'<div class="device"><b>'+String(x.name||x.hostname||x.type||'Device').replace(/[<>&]/g,'')+'</b><br><span class="small">'+String(x.ip||x.address||'').replace(/[<>&]/g,'')+' '+String(x.mac||'').replace(/[<>&]/g,'')+'</span></div>').join('')}
 if(code)show();
-</script></main><p><b>Windows warning?</b> Click <b>More info</b>, then <b>Run anyway</b>. DeviceKnight is new, so Windows does not recognize it yet.</p></body></html>
+</script></body></html>
