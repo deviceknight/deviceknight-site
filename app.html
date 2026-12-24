@@ -33,7 +33,9 @@ async function reg(){$('error').textContent='';
  if(!$('email').value.includes('@')||!$('home').value.trim()){$('error').textContent='Please enter your email and a name for your home.';return}
  let r=await api({action:'register',email:$('email').value.trim(),home:$('home').value.trim()});
  let d=await r.json().catch(()=>({}));
- if(!r.ok){$('error').textContent='Registration did not work. Please try again.';return}show(d);}
+ if(!r.ok){$('error').textContent='Registration did not work. Please try again.';return}
+ if(d.pendingVerification){$('error').textContent='Almost there — check your email and tap the DeviceKnight link to verify your address and open your dashboard. The link works once and expires in 30 minutes.';return}
+ show(d);}
 function friendlyName(x){let raw=String(x.friendly_name||x.name||x.hostname||'');
  if(/^54:E0:19/i.test(String(x.mac||'')))return 'Ring device';
  if(/mysimplelink/i.test(raw))return 'Smart device (SimpleLink)';
@@ -77,6 +79,7 @@ async function poll(){let r=await fetch('/.netlify/functions/api',{credentials:'
  if(!r.ok)return;let d=await r.json();$('register').style.display='none';$('dash').style.display='block';
  if(d.home)$('title').textContent=d.home+' dashboard';
  if(d.code)$('code').textContent=d.code;
+ if(d.downloadName){downloadName=d.downloadName;$('download').download=downloadName;}
  let list=d.devices||[];
  $('status').textContent=list.length?list.length+' device(s) found. Last scan: '+(d.updated?new Date(d.updated).toLocaleString():''):'Waiting for your first scan…';
  render(list);}
