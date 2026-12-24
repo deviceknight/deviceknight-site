@@ -94,3 +94,57 @@ export async function requestLogin(store, email, env = process.env, mailer = sen
     return { ok: true, emailConfigured: true, emailSent: false };
   }
 }
+
+// --- Sessions, household IDs, scoped upload tokens (S01/S02) ---
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no lookalikes
+export function cryptoCode(groups = 3) {
+  const bytes = randomBytes(groups * 4);
+  const parts = [];
+  for (let g = 0; g < groups; g++) {
+    let s = "";
+    for (let i = 0; i < 4; i++) s += ALPHABET[bytes[g * 4 + i] % ALPHABET.length];
+    parts.push(s);
+  }
+  return "DK-" + parts.join("-");
+}
+export const newHouseholdCode = () => cryptoCode(3);       // identifier / support reference
+export const newUploadToken = () => cryptoCode(2);          // fits current scanner filename regex; upload-only
+export async function createSession(store, homeCode, now = Date.now()) {
+  const token = newToken();
+  await store.setJSON("session:" + hashToken(token), {
+    homeCode, created: new Date(now).toISOString(),
+    expires: new Date(now + SESSION_TTL_MS).toISOString(),
+  });
+  return token;
+}
+export async function sessionHome(store, token, now = Date.now()) {
+  if (!token) return null;
+  const rec = await store.get("session:" + hashToken(token), { type: "json" });
+  if (!rec || Date.parse(rec.expires) <= now) return null;
+  return rec.homeCode;
+}
+export async function destroySession(store, token) {
+  if (token && store.delete) await store.delete("session:" + hashToken(token));
+}
+export const sessionCookie = (token) =>
+  `dk_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL_MS / 1000}`;
+export const clearCookie = "dk_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0";
+export function cookieToken(req) {
+  const raw = req.headers.get("cookie") || "";
+  const m = raw.match(/(?:^|;\s*)dk_session=([^;]+)/);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+export async function issueUploadToken(store, rec) {
+  if (rec.uploadTokenHash && store.delete) await store.delete("upload:" + rec.uploadTokenHash);
+  const token = newUploadToken();
+  rec.uploadTokenHash = hashToken(token);
+  await store.setJSON("upload:" + rec.uploadTokenHash, { homeCode: rec.code, created: new Date().toISOString() });
+  await store.setJSON(rec.code, rec);
+  return token;
+}
+export async function homeForUploadToken(store, token) {
+  if (!token) return null;
+  const idx = await store.get("upload:" + hashToken(token), { type: "json" });
+  return idx?.homeCode || null;
+}

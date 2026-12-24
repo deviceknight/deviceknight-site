@@ -47,8 +47,8 @@ export function analyzeDevices(devices) {
     const ports = new Set((rec.open_ports || rec.openPorts || []).map(Number).filter(Number.isFinite));
     const type = String(rec.device_type || rec.type || "").trim();
     if (!type || type.toLowerCase() === "unknown") {
-      findings.push(finding("red", "unknown-device",
-        "Unknown device on your network — DeviceKnight can't tell what this is. It may be a guest's phone, or something you don't recognize.",
+      findings.push(finding("orange", "unknown-device",
+        "Review: unknown device on your network — DeviceKnight can't tell what this is yet. It may be a guest's phone, or something you don't recognize.",
         "Check whether you recognize it; if not, change your Wi-Fi password and remove it."));
     }
     const text = [rec.vendor, rec.manufacturer, rec.model, rec.hostname, rec.friendly_name, type, rec.firmware, ...(rec.evidence || [])].join(" ");
