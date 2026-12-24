@@ -1,10 +1,12 @@
 // DeviceKnight API. Session cookie is the only dashboard credential;
-// household codes in URLs/bodies grant nothing except the gated legacy claim.
+// household codes in URLs/bodies grant nothing. Legacy claim/upload are
+// DISABLED by default (DK-201) and only run when LEGACY_CLAIM=on is set
+// explicitly by the operator for a controlled migration window.
 import { BadInput, LIMITS, validateRegister, validateInventory, publicRecord, cleanStr, validEmail } from "./validate.mjs";
 import {
   requestLogin, verifyLoginToken, newHouseholdCode, createSession, sessionHome,
   destroySession, sessionCookie, clearCookie, cookieToken, issueUploadToken,
-  homeForUploadToken, hashToken,
+  ensureUploadToken, homeForUploadToken, hashToken, smtpConfigured, findHomesByEmail,
 } from "./auth.mjs";
 import { analyzeDevices, summarize } from "./sentry.mjs";
 
@@ -17,15 +19,42 @@ const fail = (status, error) => json({ error }, status);
 const pub = (rec) => publicRecord(rec, analyzeDevices, summarize);
 const downloadName = (uploadToken) => `DeviceKnight-${uploadToken}.exe`;
 
-async function rateLimit(store, key, max, windowMs = 3600000) {
-  const blobKey = "rl:" + hashToken(key);
+// DK-205: attempt-marker rate limit (best-effort atomic on a
+// transaction-less store, same pattern as DK-203). Each attempt writes its
+// own marker in the current window bucket, waits briefly for concurrent
+// markers to land, then ranks all markers by a time-ordered sort key:
+// only the first `max` attempts in the window proceed, so a parallel
+// burst cannot read-modify-write its way past the cap. Markers from older
+// buckets are pruned opportunistically. Residual: listing is O(store)
+// and cross-instance ordering is approximate — replace with a
+// transactional quota store before scale.
+let rlCounter = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function rateLimit(store, key, max, windowMs = 3600000, settleMs = 25) {
   const now = Date.now();
-  const prev = await store.get(blobKey, { type: "json" });
-  const rec = !prev || typeof prev.start !== "number" || now - prev.start >= windowMs
-    ? { start: now, count: 1 }
-    : { start: prev.start, count: (Number(prev.count) || 0) + 1 };
-  await store.setJSON(blobKey, rec);
-  if (rec.count > max) throw new BadInput("too many requests", 429);
+  const bucket = Math.floor(now / windowMs);
+  const prefix = `rl:${hashToken(key)}:`;
+  const sortKey = `${String(now).padStart(15, "0")}-${String(++rlCounter).padStart(8, "0")}-${hashToken(String(now) + rlCounter + Math.random()).slice(0, 8)}`;
+  const myKey = `${prefix}${bucket}:${sortKey}`;
+  await store.setJSON(myKey, { at: new Date(now).toISOString(), bucket });
+  if (settleMs > 0) await sleep(settleMs);
+  if (!store.list) return; // marker written; cannot rank without listing
+  const listed = await store.list();
+  const blobs = Array.isArray(listed) ? listed : (listed?.blobs || []);
+  const mine = [];
+  for (const b of blobs) {
+    const k = b?.key;
+    if (!k || !k.startsWith(prefix)) continue;
+    const rest = k.slice(prefix.length);
+    const bkt = Number(rest.split(":")[0]);
+    if (bkt === bucket) mine.push(rest.slice(String(bucket).length + 1));
+    else if (Number.isFinite(bkt) && bkt < bucket && store.delete) {
+      try { await store.delete(k); } catch { /* prune is best-effort */ }
+    }
+  }
+  if (!mine.includes(sortKey)) mine.push(sortKey);
+  mine.sort();
+  if (mine.indexOf(sortKey) >= max) throw new BadInput("too many requests", 429);
 }
 
 function clientIp(req) {
@@ -47,7 +76,10 @@ export function createHandler(store, env = process.env) {
         if (!sessionCode) return fail(401, "unauthorized");
         const rec = await store.get(sessionCode, { type: "json" });
         if (!rec) return fail(401, "unauthorized");
-        return json(pub(rec));
+        if (rec.verificationRequired && !rec.verified) return fail(403, "email verification required");
+        // DK-207: refresh returns the existing pairing, never rotates it.
+        const uploadToken = await ensureUploadToken(store, rec);
+        return json({ ...pub(rec), downloadName: downloadName(uploadToken) });
       }
       if (req.method !== "POST") return json({ error: "method not allowed" }, 405, { allow: "GET, POST" });
 
@@ -64,6 +96,27 @@ export function createHandler(store, env = process.env) {
       if (action === "register") {
         await rateLimit(store, `register:${ip}`, 10);
         const { email, home } = validateRegister(body);
+        // DK-202: when mail is configured, signup is PENDING until the
+        // emailed magic link is redeemed — no session, no scanner
+        // credential, no upload before ownership is verified. Duplicate
+        // emails get the same generic pending response (a sign-in link is
+        // sent to the existing home) so registration cannot enumerate or
+        // create ambiguous duplicate logins.
+        // When SMTP is NOT configured (current pilot state), there is no
+        // way to deliver a verification link, so registration proceeds
+        // immediately but is flagged verified:false /
+        // verificationRequired:false. That is a documented residual risk:
+        // the moment ZOHO_SMTP_USER/PASS are set, new signups require
+        // verification, and any home still flagged unverified should be
+        // verified via magic link before it is trusted.
+        const requireVerification = smtpConfigured(env);
+        if (requireVerification) {
+          const existing = await findHomesByEmail(store, email);
+          if (existing.length) {
+            await requestLogin(store, email, env);
+            return json({ ok: true, pendingVerification: true }, 201);
+          }
+        }
         let code = null;
         for (let attempt = 0; attempt < 10 && !code; attempt++) {
           const candidate = newHouseholdCode();
@@ -73,8 +126,13 @@ export function createHandler(store, env = process.env) {
         const rec = {
           code, email, home, created: new Date().toISOString(),
           devices: [], scanRequested: true, updateRequests: [],
+          verified: false, verificationRequired: requireVerification,
         };
         await store.setJSON(code, rec);
+        if (requireVerification) {
+          await requestLogin(store, email, env, undefined, code);
+          return json({ ok: true, pendingVerification: true }, 201);
+        }
         const uploadToken = await issueUploadToken(store, rec);
         const sessionToken = await createSession(store, code);
         return json({ ...pub(rec), downloadName: downloadName(uploadToken) }, 201,
@@ -95,20 +153,26 @@ export function createHandler(store, env = process.env) {
         if (!homeCode) return fail(401, "unauthorized");
         const rec = await store.get(homeCode, { type: "json" });
         if (!rec) return fail(401, "unauthorized");
-        const uploadToken = await issueUploadToken(store, rec);
+        // DK-202: redeeming the emailed link proves mailbox ownership.
+        rec.verified = true;
+        rec.verifiedAt = new Date().toISOString();
+        // DK-207: sign-in must not rotate the enrolled scanner credential.
+        const uploadToken = await ensureUploadToken(store, rec);
         const sessionToken = await createSession(store, homeCode);
         return json({ ...pub(rec), downloadName: downloadName(uploadToken) }, 200,
           { "set-cookie": sessionCookie(sessionToken) });
       }
 
       if (action === "legacy-claim") {
-        if (env.LEGACY_CLAIM === "off") return fail(401, "unauthorized");
+        // DK-201: disabled unless the operator explicitly enables a
+        // controlled migration window with LEGACY_CLAIM=on.
+        if (env.LEGACY_CLAIM !== "on") return fail(401, "unauthorized");
         await rateLimit(store, `legacy-claim:${ip}`, 10);
         const code = cleanStr(body.code, 40);
         if (!code || !/^DK-/i.test(code)) return fail(401, "unauthorized");
         const rec = await store.get(code, { type: "json" });
         if (!rec) return fail(401, "unauthorized");
-        const uploadToken = await issueUploadToken(store, rec);
+        const uploadToken = await ensureUploadToken(store, rec);
         const sessionToken = await createSession(store, code);
         return json({ ...pub(rec), downloadName: downloadName(uploadToken) }, 200,
           { "set-cookie": sessionCookie(sessionToken) });
@@ -119,11 +183,16 @@ export function createHandler(store, env = process.env) {
         await rateLimit(store, `upload:${hashToken(presented || "")}`, 60);
         const homeCode = presented ? await homeForUploadToken(store, presented) : null;
         let rec = homeCode ? await store.get(homeCode, { type: "json" }) : null;
-        if (!rec && presented) {
+        // DK-201: household-code upload fallback is disabled by default;
+        // only an explicit LEGACY_CLAIM=on migration window re-enables it,
+        // and only for homes that have no scoped upload token yet.
+        if (!rec && presented && env.LEGACY_CLAIM === "on") {
           const candidate = await store.get(presented, { type: "json" });
           if (candidate && !candidate.uploadTokenHash) rec = candidate;
         }
         if (!rec) return fail(401, "unauthorized");
+        // DK-202: a pending (unverified) home cannot store inventory.
+        if (rec.verificationRequired && !rec.verified) return fail(403, "email verification required");
         rec.devices = validateInventory(body.inventory);
         rec.updated = new Date().toISOString();
         rec.scanRequested = false;
@@ -139,6 +208,10 @@ export function createHandler(store, env = process.env) {
       if ((req.headers.get("x-deviceknight") || "").trim() !== "1") return fail(403, "forbidden");
       const rec = await store.get(sessionCode, { type: "json" });
       if (!rec && action !== "logout" && action !== "delete") return fail(401, "unauthorized");
+      if (rec && rec.verificationRequired && !rec.verified &&
+          action !== "logout" && action !== "delete") {
+        return fail(403, "email verification required");
+      }
 
       if (action === "download-token") {
         const uploadToken = await issueUploadToken(store, rec);
@@ -173,7 +246,7 @@ export function createHandler(store, env = process.env) {
         const blobs = Array.isArray(listed) ? listed : (listed?.blobs || []);
         for (const blob of blobs) {
           const key = blob?.key;
-          if (!key || !/^(session|login|upload):/.test(key)) continue;
+          if (!key || !/^(session|login|login-claim|upload):/.test(key)) continue;
           const linked = await store.get(key, { type: "json" });
           if (linked && linked.homeCode === sessionCode) await store.delete(key);
         }

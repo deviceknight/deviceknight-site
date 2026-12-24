@@ -39,6 +39,8 @@ export function validateInventory(inv){
 export function publicRecord(rec, analyze, summarize){
   const devices = analyze((rec.devices||[]).map(d=>{ try{return sanitizeDevice(d)}catch{return{}} }));
   return { code: rec.code, home: rec.home, created: rec.created, updated: rec.updated||null,
+    verified: rec.verified === true,
+    pendingVerification: Boolean(rec.verificationRequired && !rec.verified),
     scanRequested: Boolean(rec.scanRequested), devices, sentry: summarize(devices),
     updateRequests: (rec.updateRequests||[]).slice(-50) };
 }

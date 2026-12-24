@@ -27,14 +27,44 @@ export async function createLoginToken(store, homeCode, now = Date.now()) {
   return token;
 }
 
-export async function verifyLoginToken(store, token, now = Date.now()) {
+// DK-203: best-effort atomic consume on a store with no transactions.
+// Each attempt writes its own claim marker first, waits briefly so
+// concurrent claims land, then every attempt lists all claims and agrees
+// on the same deterministic winner (smallest attempt id). Only the winner
+// marks the token used and receives the home code; a burned token (winner
+// crashes) is recovered by requesting a fresh link. This closes the
+// reproduced concurrent-redemption race in-process and across instances
+// whose claims land within the settle window; it is not a substitute for
+// a transactional store (documented residual risk).
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export async function verifyLoginToken(store, token, now = Date.now(), settleMs = 75) {
   if (!token) return null;
-  const key = "login:" + hashToken(token);
+  const hash = hashToken(token);
+  const key = "login:" + hash;
   const rec = await store.get(key, { type: "json" });
   if (!rec || rec.used || Date.parse(rec.expires) <= now) return null;
-  rec.used = true; rec.usedAt = new Date(now).toISOString();
-  await store.setJSON(key, rec);
-  return rec.homeCode;
+  const attemptId = newToken();
+  const claimPrefix = `login-claim:${hash}:`;
+  await store.setJSON(claimPrefix + attemptId, {
+    homeCode: rec.homeCode, attemptId, at: new Date(now).toISOString(),
+  });
+  if (settleMs > 0) await sleep(settleMs);
+  let claims = [attemptId];
+  if (store.list) {
+    const listed = await store.list();
+    const blobs = Array.isArray(listed) ? listed : (listed?.blobs || []);
+    claims = blobs.map((b) => b?.key).filter((k) => k && k.startsWith(claimPrefix))
+      .map((k) => k.slice(claimPrefix.length));
+    if (!claims.includes(attemptId)) claims.push(attemptId);
+  }
+  claims.sort();
+  if (claims[0] !== attemptId) return null;
+  // Re-read before issuing: a prior sequential redemption may have landed.
+  const fresh = await store.get(key, { type: "json" });
+  if (!fresh || fresh.used || Date.parse(fresh.expires) <= now) return null;
+  fresh.used = true; fresh.usedAt = new Date(now).toISOString(); fresh.usedBy = attemptId;
+  await store.setJSON(key, fresh);
+  return fresh.homeCode;
 }
 
 // Minimal SMTP over implicit TLS (Zoho smtp.zoho.com:465). No deps.
@@ -72,11 +102,15 @@ export function sendMail({ host = "smtp.zoho.com", port = 465, user, pass, to, s
   });
 }
 
-export async function requestLogin(store, email, env = process.env, mailer = sendMail) {
+export const smtpConfigured = (env = process.env) =>
+  Boolean(env && env.ZOHO_SMTP_USER && env.ZOHO_SMTP_PASS);
+
+export async function requestLogin(store, email, env = process.env, mailer = sendMail, homeCode = null) {
   const homes = await findHomesByEmail(store, email);
-  const configured = Boolean(env.ZOHO_SMTP_USER && env.ZOHO_SMTP_PASS);
+  const configured = smtpConfigured(env);
   if (!homes.length) return { ok: true, emailConfigured: configured };
-  const home = homes.sort((a, b) => String(b.created).localeCompare(String(a.created)))[0];
+  const home = (homeCode && homes.find((h) => h.code === homeCode)) ||
+    homes.sort((a, b) => String(b.created).localeCompare(String(a.created)))[0];
   const token = await createLoginToken(store, home.code);
   if (!configured) return { ok: true, emailConfigured: false };
   const link = `https://deviceknight.com/app.html?login=${encodeURIComponent(token)}`;
@@ -131,17 +165,37 @@ export const sessionCookie = (token) =>
   `dk_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL_MS / 1000}`;
 export const clearCookie = "dk_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0";
 export function cookieToken(req) {
-  const raw = req.headers.get("cookie") || "";
-  const m = raw.match(/(?:^|;\s*)dk_session=([^;]+)/);
-  return m ? decodeURIComponent(m[1]) : null;
+  // DK-208: malformed percent-encoding must be a safe denial, never a 500.
+  try {
+    const raw = req.headers.get("cookie") || "";
+    const m = raw.match(/(?:^|;\s*)dk_session=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : null;
+  } catch {
+    return null;
+  }
 }
 export async function issueUploadToken(store, rec) {
   if (rec.uploadTokenHash && store.delete) await store.delete("upload:" + rec.uploadTokenHash);
   const token = newUploadToken();
   rec.uploadTokenHash = hashToken(token);
+  // DK-207: the personal download name is kept on the (server-side only)
+  // home record so refresh/login can return the SAME pairing instead of
+  // rotating the scanner credential. It is never in publicRecord/export.
+  // Residual: this is an upload-only credential at rest in the blob store;
+  // replace with short-lived pairing when the scanner supports it.
+  rec.downloadName = `DeviceKnight-${token}.exe`;
   await store.setJSON("upload:" + rec.uploadTokenHash, { homeCode: rec.code, created: new Date().toISOString() });
   await store.setJSON(rec.code, rec);
   return token;
+}
+// Return the existing scanner pairing without rotating it (DK-207).
+// Issues one only when the home has none (new or pre-token legacy home).
+export async function ensureUploadToken(store, rec) {
+  if (rec.uploadTokenHash && rec.downloadName) {
+    await store.setJSON(rec.code, rec); // persist caller changes (e.g. verified)
+    return rec.downloadName.replace(/^DeviceKnight-/, "").replace(/\.exe$/, "");
+  }
+  return issueUploadToken(store, rec);
 }
 export async function homeForUploadToken(store, token) {
   if (!token) return null;
