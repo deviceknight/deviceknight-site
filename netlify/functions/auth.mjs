@@ -174,28 +174,52 @@ export function cookieToken(req) {
     return null;
   }
 }
-export async function issueUploadToken(store, rec) {
-  if (rec.uploadTokenHash && store.delete) await store.delete("upload:" + rec.uploadTokenHash);
+// Merge-on-write: the caller's `rec` may be a stale snapshot (e.g. a
+// dashboard GET that loaded the home just before a scanner upload
+// landed). Writing that snapshot back wholesale would silently erase
+// the newer inventory — the Round 3 data-loss defect. So every write
+// here re-reads the LATEST stored record and applies only the fields
+// this operation owns, preserving devices/sentinelReports/etc. as
+// stored. Residual: the store has no transactions, so a write landing
+// between the re-read and this write can still race; the window is
+// now that single round-trip instead of the whole request.
+async function mergeHomeFields(store, rec, fields) {
+  const latest = (rec.code && await store.get(rec.code, { type: "json" })) || rec;
+  const merged = { ...latest, ...fields, code: latest.code || rec.code };
+  await store.setJSON(merged.code, merged);
+  Object.assign(rec, merged); // keep caller's view current for pub()
+  return merged;
+}
+export async function issueUploadToken(store, rec, extraFields = {}) {
+  // Re-read first so rotation deletes the CURRENT index entry, and the
+  // merged write below cannot clobber a concurrent upload.
+  const latest = (rec.code && await store.get(rec.code, { type: "json" })) || rec;
+  if (latest.uploadTokenHash && store.delete) await store.delete("upload:" + latest.uploadTokenHash);
   const token = newUploadToken();
-  rec.uploadTokenHash = hashToken(token);
+  const uploadTokenHash = hashToken(token);
   // DK-207: the personal download name is kept on the (server-side only)
   // home record so refresh/login can return the SAME pairing instead of
   // rotating the scanner credential. It is never in publicRecord/export.
   // Residual: this is an upload-only credential at rest in the blob store;
   // replace with short-lived pairing when the scanner supports it.
-  rec.downloadName = `DeviceKnight-${token}.exe`;
-  await store.setJSON("upload:" + rec.uploadTokenHash, { homeCode: rec.code, created: new Date().toISOString() });
-  await store.setJSON(rec.code, rec);
+  const downloadName = `DeviceKnight-${token}.exe`;
+  await store.setJSON("upload:" + uploadTokenHash, { homeCode: rec.code, created: new Date().toISOString() });
+  await mergeHomeFields(store, rec, { ...extraFields, uploadTokenHash, downloadName });
   return token;
 }
 // Return the existing scanner pairing without rotating it (DK-207).
 // Issues one only when the home has none (new or pre-token legacy home).
-export async function ensureUploadToken(store, rec) {
+// A read path (dashboard GET / refresh) must NEVER rewrite the home
+// record: when the pairing already exists and the caller has no fields
+// to persist, this performs no write at all. Callers that do have
+// fields (login-verify marking `verified`) pass them explicitly and
+// they are merged onto the latest stored record, never a stale copy.
+export async function ensureUploadToken(store, rec, extraFields = {}) {
   if (rec.uploadTokenHash && rec.downloadName) {
-    await store.setJSON(rec.code, rec); // persist caller changes (e.g. verified)
+    if (Object.keys(extraFields).length) await mergeHomeFields(store, rec, extraFields);
     return rec.downloadName.replace(/^DeviceKnight-/, "").replace(/\.exe$/, "");
   }
-  return issueUploadToken(store, rec);
+  return issueUploadToken(store, rec, extraFields);
 }
 export async function homeForUploadToken(store, token) {
   if (!token) return null;

@@ -9,6 +9,7 @@ import {
   ensureUploadToken, homeForUploadToken, hashToken, smtpConfigured, findHomesByEmail,
 } from "./auth.mjs";
 import { analyzeDevices, summarize } from "./sentry.mjs";
+import { validateSentinelReport, normalizeSentinelReport, SENTINEL_REPORT_MAX_BYTES } from "./sentry-report.mjs";
 
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), {
@@ -16,8 +17,48 @@ const json = (data, status = 200, headers = {}) =>
     headers: { "content-type": "application/json", "cache-control": "no-store", ...headers },
   });
 const fail = (status, error) => json({ error }, status);
-const pub = (rec) => publicRecord(rec, analyzeDevices, summarize);
+// Sentry v1 (Sentinel summary): stored on the home record as summary
+// only (validated codes/statuses + receipt time), capped at 20. Pilot
+// ingest is session-bound manual paste/upload from the dashboard — there
+// is deliberately NO device credential yet, and the inventory upload
+// token must not be reused for Sentinel. A scoped write-only device
+// credential with pairing/revocation is the pre-launch design in the
+// Sentinel API contract; until then only the signed-in owner can add a
+// report to their own home.
+const SENTINEL_HISTORY_CAP = 20;
+function sentinelHistory(rec) {
+  const list = Array.isArray(rec?.sentinelReports) ? rec.sentinelReports : [];
+  const out = [];
+  for (const entry of list.slice(-SENTINEL_HISTORY_CAP)) {
+    try {
+      const { receivedAt, ...summaryOnly } = entry || {};
+      const summary = validateSentinelReport(summaryOnly, { enforceWindow: false });
+      out.push({ ...summary, receivedAt: typeof entry.receivedAt === "string" ? entry.receivedAt : null });
+    } catch { /* drop anything that no longer validates */ }
+  }
+  return out;
+}
+const sentinelLatest = (rec) => sentinelHistory(rec).at(-1) || null;
+const pub = (rec) => ({
+  ...publicRecord(rec, analyzeDevices, summarize),
+  sentinelLatest: sentinelLatest(rec),
+  sentinelReportCount: sentinelHistory(rec).length,
+});
 const downloadName = (uploadToken) => `DeviceKnight-${uploadToken}.exe`;
+
+// Merge-on-write for home-record mutations: re-read the latest stored
+// record and apply only this operation's change, so a mutation based
+// on a stale snapshot cannot erase a concurrent inventory upload or
+// Sentinel report (Round 3 data-loss defect). Residual: no
+// transactions in the blob store, so the re-read→write window can
+// still race — far narrower than writing the request-start snapshot.
+async function writeHomeMerged(store, code, rec, apply) {
+  const latest = (await store.get(code, { type: "json" })) || rec;
+  const result = apply(latest);
+  await store.setJSON(code, latest);
+  if (rec && rec !== latest) Object.assign(rec, latest);
+  return result;
+}
 
 // DK-205: attempt-marker rate limit (best-effort atomic on a
 // transaction-less store, same pattern as DK-203). Each attempt writes its
@@ -57,6 +98,39 @@ async function rateLimit(store, key, max, windowMs = 3600000, settleMs = 25) {
   if (mine.indexOf(sortKey) >= max) throw new BadInput("too many requests", 429);
 }
 
+
+// Pilot gate (Rory, Dec 24): DeviceKnight is pilot-only — free scan and
+// Founding 50 until launch. Registration must enforce that, not just the
+// banner. Cap defaults to 50 homes (FOUNDING_CAP overrides for tests /
+// operator control). Best-effort on the transaction-less store, same
+// claim-marker pattern as DK-203/DK-205: write a claim, settle, rank it
+// against existing homes + concurrent claims; over-cap claims are removed
+// and refused with no session, no download, and no stored waitlist data.
+let foundingCounter = 0;
+async function claimFoundingSlot(store, env) {
+  const parsed = Number.parseInt(env.FOUNDING_CAP ?? "50", 10);
+  const cap = Number.isFinite(parsed) && parsed >= 0 ? parsed : 50;
+  if (!store.list) return { ok: true, release: async () => {} };
+  const now = Date.now();
+  const sortKey = `${String(now).padStart(15, "0")}-${String(++foundingCounter).padStart(8, "0")}-${hashToken(String(now) + foundingCounter + Math.random()).slice(0, 8)}`;
+  const myKey = `founding-claim:${sortKey}`;
+  await store.setJSON(myKey, { at: new Date(now).toISOString() });
+  await sleep(25);
+  const listed = await store.list();
+  const blobs = Array.isArray(listed) ? listed : (listed?.blobs || []);
+  let homes = 0; const claims = [];
+  for (const b of blobs) {
+    const k = b?.key; if (!k) continue;
+    if (/^DK-/i.test(k)) homes++;
+    else if (k.startsWith("founding-claim:")) claims.push(k.slice("founding-claim:".length));
+  }
+  if (!claims.includes(sortKey)) claims.push(sortKey);
+  claims.sort();
+  const release = async () => { try { await store.delete(myKey); } catch { /* best-effort */ } };
+  if (homes + claims.indexOf(sortKey) >= cap) { await release(); return { ok: false, release }; }
+  return { ok: true, release };
+}
+
 function clientIp(req) {
   const direct = req.headers.get("x-nf-client-connection-ip");
   if (direct) return direct.trim();
@@ -77,7 +151,17 @@ export function createHandler(store, env = process.env) {
         const rec = await store.get(sessionCode, { type: "json" });
         if (!rec) return fail(401, "unauthorized");
         if (rec.verificationRequired && !rec.verified) return fail(403, "email verification required");
+        // Sentry v1: latest Sentinel summary for the session's own home.
+        let queryAction = null;
+        try { queryAction = new URL(req.url).searchParams.get("action"); } catch { /* ignore */ }
+        if (queryAction === "sentinel-latest") {
+          return json({ ok: true, report: sentinelLatest(rec), count: sentinelHistory(rec).length });
+        }
         // DK-207: refresh returns the existing pairing, never rotates it.
+        // This read must not rewrite the home record (Round 3): with an
+        // existing pairing ensureUploadToken writes nothing, so a poll
+        // racing a scanner upload cannot erase the new inventory. Only
+        // a home with no pairing yet gets one created (merged write).
         const uploadToken = await ensureUploadToken(store, rec);
         return json({ ...pub(rec), downloadName: downloadName(uploadToken) });
       }
@@ -117,6 +201,8 @@ export function createHandler(store, env = process.env) {
             return json({ ok: true, pendingVerification: true }, 201);
           }
         }
+        const slot = await claimFoundingSlot(store, env);
+        if (!slot.ok) return json({ ok: false, pilotFull: true, error: "pilot full" }, 403);
         let code = null;
         for (let attempt = 0; attempt < 10 && !code; attempt++) {
           const candidate = newHouseholdCode();
@@ -129,6 +215,7 @@ export function createHandler(store, env = process.env) {
           verified: false, verificationRequired: requireVerification,
         };
         await store.setJSON(code, rec);
+        await slot.release();
         if (requireVerification) {
           await requestLogin(store, email, env, undefined, code);
           return json({ ok: true, pendingVerification: true }, 201);
@@ -154,10 +241,11 @@ export function createHandler(store, env = process.env) {
         const rec = await store.get(homeCode, { type: "json" });
         if (!rec) return fail(401, "unauthorized");
         // DK-202: redeeming the emailed link proves mailbox ownership.
-        rec.verified = true;
-        rec.verifiedAt = new Date().toISOString();
         // DK-207: sign-in must not rotate the enrolled scanner credential.
-        const uploadToken = await ensureUploadToken(store, rec);
+        // Verified fields are merged onto the latest record (not written
+        // via this possibly-stale snapshot) inside ensureUploadToken.
+        const uploadToken = await ensureUploadToken(store, rec,
+          { verified: true, verifiedAt: new Date().toISOString() });
         const sessionToken = await createSession(store, homeCode);
         return json({ ...pub(rec), downloadName: downloadName(uploadToken) }, 200,
           { "set-cookie": sessionCookie(sessionToken) });
@@ -193,11 +281,16 @@ export function createHandler(store, env = process.env) {
         if (!rec) return fail(401, "unauthorized");
         // DK-202: a pending (unverified) home cannot store inventory.
         if (rec.verificationRequired && !rec.verified) return fail(403, "email verification required");
-        rec.devices = validateInventory(body.inventory);
-        rec.updated = new Date().toISOString();
-        rec.scanRequested = false;
-        await store.setJSON(rec.code || homeCode || presented, rec);
-        return json({ ok: true, count: rec.devices.length });
+        const devices = validateInventory(body.inventory);
+        // Merge onto the latest record so this upload preserves fields
+        // written since `rec` was loaded (Sentinel history, verified…).
+        const count = await writeHomeMerged(store, rec.code || homeCode || presented, rec, (latest) => {
+          latest.devices = devices;
+          latest.updated = new Date().toISOString();
+          latest.scanRequested = false;
+          return devices.length;
+        });
+        return json({ ok: true, count });
       }
 
       // Session mutations: session cookie only, CSRF header required, and the
@@ -213,13 +306,52 @@ export function createHandler(store, env = process.env) {
         return fail(403, "email verification required");
       }
 
+      if (action === "sentinel-report") {
+        // Session-bound + CSRF (enforced above); no device credential in
+        // the pilot (see sentinelHistory note). Accepts both the cloud
+        // summary (Report.schema.json) and the Sentinel CLI's local
+        // report format; the CLI adapter strips evidence/advice strings
+        // and stores summary only. Either way the strict validator
+        // rejects extra fields and any claim that
+        // keylogger/tracking/malware were assessed.
+        await rateLimit(store, `sentinel-report:${sessionCode}`, 60);
+        const extra = Object.keys(body).filter((k) => k !== "action" && k !== "report");
+        if (extra.length || !body.report) return fail(400, "invalid sentinel report");
+        if (new TextEncoder().encode(JSON.stringify(body.report)).length > SENTINEL_REPORT_MAX_BYTES) {
+          return fail(413, "sentinel report too large");
+        }
+        const summary = normalizeSentinelReport(body.report);
+        // Decide duplicate/conflict against the LATEST record and merge
+        // the append onto it, preserving a concurrent inventory upload.
+        const latest = (await store.get(sessionCode, { type: "json" })) || rec;
+        const history = sentinelHistory(latest);
+        const existing = history.find((r) => r.scanId === summary.scanId);
+        if (existing) {
+          const { receivedAt, ...existingSummary } = existing;
+          if (JSON.stringify(existingSummary) === JSON.stringify(summary)) {
+            return json({ ok: true, duplicate: true, report: existing });
+          }
+          return fail(409, "sentinel scan id already recorded with different results");
+        }
+        const stored = { ...summary, receivedAt: new Date().toISOString() };
+        const merged = await writeHomeMerged(store, sessionCode, rec, (fresh) => {
+          const freshHistory = sentinelHistory(fresh);
+          const raced = freshHistory.find((r) => r.scanId === summary.scanId);
+          if (raced) { // concurrent identical submit landed first
+            fresh.sentinelReports = freshHistory;
+            return { duplicate: true, report: raced, count: freshHistory.length };
+          }
+          fresh.sentinelReports = [...freshHistory, stored].slice(-SENTINEL_HISTORY_CAP);
+          return { duplicate: false, report: stored, count: fresh.sentinelReports.length };
+        });
+        return json({ ok: true, ...merged }, merged.duplicate ? 200 : 201);
+      }
       if (action === "download-token") {
         const uploadToken = await issueUploadToken(store, rec);
         return json({ downloadName: downloadName(uploadToken) });
       }
       if (action === "scan") {
-        rec.scanRequested = true;
-        await store.setJSON(sessionCode, rec);
+        await writeHomeMerged(store, sessionCode, rec, (latest) => { latest.scanRequested = true; });
         return json(pub(rec));
       }
       if (action === "update-request") {
@@ -229,8 +361,9 @@ export function createHandler(store, env = process.env) {
           requested: new Date().toISOString(),
           status: "queued",
         };
-        rec.updateRequests = [...(rec.updateRequests || []), request].slice(-50);
-        await store.setJSON(sessionCode, rec);
+        await writeHomeMerged(store, sessionCode, rec, (latest) => {
+          latest.updateRequests = [...(latest.updateRequests || []), request].slice(-50);
+        });
         return json({ ok: true, request });
       }
       if (action === "export") {
