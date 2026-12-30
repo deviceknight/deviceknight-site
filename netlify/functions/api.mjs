@@ -12,7 +12,8 @@ import { hashPassword, verifyPassword, passwordProblem, hasPassword } from "./pa
 import { analyzeDevices, summarize } from "./sentry.mjs";
 import { validateSentinelReport, normalizeSentinelReport, SENTINEL_REPORT_MAX_BYTES } from "./sentry-report.mjs";
 import { assessFirmware } from "./firmware.mjs";
-import { diffDevices, appendEvents, proofReport, SCAN_HISTORY_CAP } from "./changes.mjs";
+import { diffDevices, appendEvents, proofReport, SCAN_HISTORY_CAP, deviceIdentity } from "./changes.mjs";
+import { makeConfirmation, applyConfirmations, pruneConfirmations, pcConfirmationState, CONFIRM_CAP } from "./confirmations.mjs";
 
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), {
@@ -45,10 +46,16 @@ function sentinelHistory(rec) {
 }
 const sentinelLatest = (rec) => sentinelHistory(rec).at(-1) || null;
 const pub = (rec) => {
-  const base = publicRecord(rec, analyzeDevices, summarize);
+  const raw = publicRecord(rec, analyzeDevices, summarize);
+  const devices = applyConfirmations(raw.devices, rec.manualConfirmations);
+  const base = { ...raw, devices, sentry: summarize(devices) };
+  const latest = sentinelLatest(rec);
+  const pcConf = rec.pcConfirmations?.["DK-WIN-UPDATE"];
+  const pcState = latest ? pcConfirmationState(pcConf, latest) : { active: false };
   return {
     ...base,
-    sentinelLatest: sentinelLatest(rec),
+    sentinelLatest: latest ? { ...latest,
+      pcConfirmation: pcState.active ? { at: pcConf.at, source: "owner" } : null } : latest,
     sentinelReportCount: sentinelHistory(rec).length,
     changeEvents: (Array.isArray(rec.changeEvents) ? rec.changeEvents : []).slice(-100),
     proof: proofReport(rec, base.devices),
@@ -470,6 +477,13 @@ export function createHandler(store, env = process.env) {
       }
       if (action === "update-request") {
         const raw = cleanStr(body.device, 120);
+        const confirmedNames = new Set(applyConfirmations(
+          analyzeDevices(Array.isArray(rec.devices) ? rec.devices : []), rec.manualConfirmations)
+          .filter((d) => d.manualConfirmation)
+          .flatMap((d) => [d.name, d.friendly_name, d.hostname].filter(Boolean)));
+        if (raw && confirmedNames.has(raw)) {
+          return json({ ok: true, excluded: "owner-confirmed" });
+        }
         const request = {
           device: raw && raw.trim() ? raw : "Device",
           requested: new Date().toISOString(),
@@ -495,7 +509,15 @@ export function createHandler(store, env = process.env) {
           || devices.find((d) => wantName && [d.name, d.friendly_name, d.hostname].includes(wantName))
           || null;
         if (!device) return fail(404, "device not found in your last scan");
-        const result = assessFirmware(device);
+        let result = assessFirmware(device);
+        const confirmed = applyConfirmations(analyzeDevices([device]), rec.manualConfirmations)[0];
+        if (confirmed.manualConfirmation) {
+          result = { ...result, verdict: "owner-confirmed",
+            headline: "Confirmed up to date by you",
+            detail: "You checked this device yourself on " +
+              new Date(confirmed.manualConfirmation.at).toLocaleDateString() +
+              " and confirmed it is up to date. DeviceKnight has not verified this itself." };
+        }
         const identity = (device.mac || wantName || "device").toLowerCase();
         const record = {
           device: wantName || device.name || device.friendly_name || "Device",
@@ -514,6 +536,62 @@ export function createHandler(store, env = process.env) {
           latest.firmwareChecks = [...list, record].slice(-50);
         });
         return json({ ok: true, ...result, queued: record.status === "guidance-queued", deduped });
+      }
+      if (action === "manual-confirm" || action === "manual-confirm-undo") {
+        // Owner checked the device themselves (Rory Dec 30). Stored
+        // keyed by device identity, separate from inventory, so it
+        // survives rescans; expiry/invalidation in confirmations.mjs.
+        await rateLimit(store, `manual-confirm:${sessionCode}`, 60);
+        const wantMac = (cleanStr(body.mac, 40) || "").toLowerCase();
+        const wantName = cleanStr(body.device, 120) || "";
+        const devices = analyzeDevices(Array.isArray(rec.devices) ? rec.devices : []);
+        const device = devices.find((d) => wantMac && String(d.mac || "").toLowerCase() === wantMac)
+          || devices.find((d) => wantName && [d.name, d.friendly_name, d.hostname].includes(wantName))
+          || null;
+        if (!device) return fail(404, "device not found in your last scan");
+        const identity = deviceIdentity(device);
+        if (action === "manual-confirm-undo") {
+          await writeHomeMerged(store, sessionCode, rec, (latest) => {
+            const map = { ...(latest.manualConfirmations || {}) };
+            delete map[identity];
+            latest.manualConfirmations = map;
+          });
+          return json({ ok: true, undone: true });
+        }
+        const firmware = cleanStr(body.firmware, 80) || "";
+        if (firmware && !/^[A-Za-z0-9][A-Za-z0-9._+\- ]{0,79}$/.test(firmware)) {
+          return fail(400, "firmware version looks invalid");
+        }
+        const conf = makeConfirmation(device, { firmware });
+        await writeHomeMerged(store, sessionCode, rec, (latest) => {
+          latest.manualConfirmations = pruneConfirmations(
+            { ...(latest.manualConfirmations || {}), [identity]: conf });
+          latest.confirmationLog = [...(Array.isArray(latest.confirmationLog) ? latest.confirmationLog : []),
+            { at: conf.at, kind: "device", identity }].slice(-CONFIRM_CAP);
+        });
+        return json({ ok: true, confirmation: { at: conf.at, firmware: conf.firmware || null, source: "owner" } });
+      }
+      if (action === "pc-confirm" || action === "pc-confirm-undo") {
+        // Same owner confirmation for the Windows Update PC finding.
+        await rateLimit(store, `pc-confirm:${sessionCode}`, 60);
+        if (action === "pc-confirm-undo") {
+          await writeHomeMerged(store, sessionCode, rec, (latest) => {
+            const map = { ...(latest.pcConfirmations || {}) };
+            delete map["DK-WIN-UPDATE"];
+            latest.pcConfirmations = map;
+          });
+          return json({ ok: true, undone: true });
+        }
+        const latest = sentinelLatest(rec);
+        const age = latest?.metrics?.windowsUpdateAgeDays;
+        const conf = { at: new Date().toISOString(), source: "owner",
+          windowsUpdateAgeDays: Number.isFinite(age) ? age : undefined };
+        await writeHomeMerged(store, sessionCode, rec, (fresh) => {
+          fresh.pcConfirmations = { ...(fresh.pcConfirmations || {}), "DK-WIN-UPDATE": conf };
+          fresh.confirmationLog = [...(Array.isArray(fresh.confirmationLog) ? fresh.confirmationLog : []),
+            { at: conf.at, kind: "pc-windows-update" }].slice(-CONFIRM_CAP);
+        });
+        return json({ ok: true, confirmation: { at: conf.at, source: "owner" } });
       }
       if (action === "event-ack") {
         await rateLimit(store, `event-ack:${sessionCode}`, 60);

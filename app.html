@@ -71,6 +71,10 @@ function friendlyName(x){let raw=String(x.friendly_name||x.name||x.hostname||'')
  if(/^DESKTOP-/i.test(raw))return 'Windows desktop';
  if(/^attlocal/i.test(raw))return 'AT&T gateway';
  return raw.replace(/\.attlocal\.net$/i,'').replace(/\.local$/i,'')||x.device_type||x.type||'Device';}
+function deviceSubtitle(x){let maker=x.manufacturer||x.vendor||'';
+ if(/^at&t gateway$/i.test(maker)&&!/router|gateway/i.test(String(x.device_type||x.type||'')))maker='';
+ return [maker,x.model,x.ip||x.address,x.mac].filter(Boolean).join(' · ');}
+function confirmedLine(x){return x.manualConfirmation?'Confirmed by you '+new Date(x.manualConfirmation.at).toLocaleDateString():'';}
 function el(tag,cls,text){let e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
 function render(list){lastDevices=list;
  const counts={green:0,orange:0,red:0};
@@ -84,7 +88,7 @@ function render(list){lastDevices=list;
   const name=friendlyName(x);
   const row=el('div','device'+(st[0]!=='green'&&location.hash==='#updates'?' attention':''));row.append(el('span','bar '+st[0]));
   const main=el('div');main.append(el('b','',name),document.createElement('br'),
-    el('span','small',[x.manufacturer,x.model,x.ip||x.address,x.mac].filter(Boolean).join(' · ')));
+    el('span','small',deviceSubtitle(x)+(confirmedLine(x)?' · '+confirmedLine(x):'')));
   row.append(main,el('span','pill '+st[0],st[1]),el('span','chev','›'));
   if(st[0]!=='green'){const btn=el('button','upd','Update guidance');
     btn.addEventListener('click',ev=>{ev.stopPropagation();reqUpdate(btn,name);});row.append(btn);}
@@ -147,7 +151,8 @@ function renderPc(report){
  Object.keys(PC_CHECKS).forEach(code=>{
   const st=report.checks?report.checks[code]:undefined;
   if(st===undefined)return;
-  if(st==='review')buckets[PC_CHECKS[code][1]==='fix'?'fix':'look'].push(code);
+  if(code==='DK-WIN-UPDATE'&&st==='review'&&report.pcConfirmation)buckets.ok.push(code);
+  else if(st==='review')buckets[PC_CHECKS[code][1]==='fix'?'fix':'look'].push(code);
   else if(st==='observed')buckets.ok.push(code);
   else buckets.na.push(code);});
  groups.forEach(([key,title,color,pill])=>{
@@ -155,12 +160,20 @@ function renderPc(report){
   wrap.append(el('h3','pcgroup',title+' ('+buckets[key].length+')'));
   buckets[key].forEach(code=>{
    const info=PC_CHECKS[code];const st=report.checks[code];
-   const detail=st==='review'?info[2]:(st==='observed'?info[3]:info[3]);
+   const snoozed=code==='DK-WIN-UPDATE'&&st==='review'&&report.pcConfirmation;
+   const detail=snoozed?'Confirmed up to date by you '+new Date(report.pcConfirmation.at).toLocaleDateString()+'. DeviceKnight has not verified this itself.':st==='review'?info[2]:info[3];
    const metric=pcMetricLine(code,report);
    const row=el('div','device');row.append(el('span','bar '+color));
    const main=el('div');main.append(el('b','',info[0]),document.createElement('br'),
      el('span','small',(metric?metric+' ':'')+detail));
-   row.append(main,el('span','pill '+color,pill));wrap.append(row);});});}
+   row.append(main,el('span','pill '+color,snoozed?'Confirmed by you':pill));
+   if(code==='DK-WIN-UPDATE'&&st==='review'){
+    const btn=el('button','upd',snoozed?'Undo confirmation':"I checked — it's up to date");
+    btn.addEventListener('click',async()=>{btn.disabled=true;
+     let r=await api({action:snoozed?'pc-confirm-undo':'pc-confirm'});
+     if(r.ok){lastPcScanId='';poll();}else{btn.disabled=false;btn.textContent='Try again';}});
+    row.append(btn);}
+   wrap.append(row);});});}
 
 
 function dayName(iso){try{return new Date(iso).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});}catch{return'';}}
@@ -202,7 +215,7 @@ function renderProof(proof){
  box.style.display='block';list.replaceChildren();
  const rows=[['Scans run',proof.scans],['Devices on your network now',proof.devicesNow],
  ['New devices spotted',proof.newDevices],['Firmware changes confirmed by scan',proof.firmwareChangesObserved],
- ['Update guidance requested',proof.guidanceRequested],['Firmware checks run',proof.firmwareChecks],
+ ['Update guidance requested',proof.guidanceRequested],['Confirmed up to date by you',proof.ownerConfirmations||0],['Firmware checks run',proof.firmwareChecks],
  ['Devices needing attention now',proof.needingAttentionNow]];
  if(proof.attentionNetChange!==null&&proof.attentionNetChange!==undefined)
   rows.push(['Change in devices needing attention (30 days)',(proof.attentionNetChange>0?'+':'')+proof.attentionNetChange]);
@@ -236,7 +249,9 @@ function renderDetail(x){
  back.addEventListener('click',closeDevice);box.append(back);
  const head=el('div','device');head.append(el('span','bar '+st[0]));
  const hm=el('div');hm.append(el('h2','',name),el('span','small',whatIsIt(x)));
- head.append(hm,el('span','pill '+st[0],st[1]));box.append(head);
+ head.append(hm,el('span','pill '+st[0],x.manualConfirmation?'Confirmed by you':st[1]));box.append(head);
+ if(x.manualConfirmation)box.append(el('p','small','Confirmed up to date by you '+new Date(x.manualConfirmation.at).toLocaleDateString()+(x.manualConfirmation.firmware?' (firmware '+x.manualConfirmation.firmware+')':'')+'. DeviceKnight has not verified this itself. This confirmation expires in 90 days, or sooner if the firmware changes or a new risk appears.'));
+ if(x.manualConfirmationExpired)box.append(el('p','small',x.manualConfirmationExpired.reason==='firmware-changed'?'Firmware changed since you confirmed it up to date, so this device needs a fresh look.':x.manualConfirmationExpired.reason==='new-finding'?'A new risk appeared since you confirmed this device, so it needs a fresh look.':'Your earlier confirmation expired, so this device needs a fresh look.'));
  (x.findings||[]).forEach(f=>{const d=el('div','kv');
   d.append(el('span','',f.severity),el('b','',f.reason+(f.action?' '+f.action:'')));box.append(d);});
  box.append(kv('Manufacturer',x.manufacturer||x.vendor),kv('Model',x.model),
@@ -250,7 +265,7 @@ function renderDetail(x){
  fw.append(el('p','',reported?'Firmware reported: '+reported+' (found by '+firmwareFoundBy(x)+')':'This device didn’t report its firmware, even when asked directly in the scan.'));
  const result=fwResults[selectedKey];
  if(result){
-  const color=result.verdict==='up-to-date'?'green':result.verdict==='update-available'?'orange':'gray';
+  const color=(result.verdict==='up-to-date'||result.verdict==='owner-confirmed')?'green':result.verdict==='update-available'?'orange':'gray';
   const line=el('div','device');line.append(el('span','bar '+color));
   const lm=el('div');lm.append(el('b','',result.headline),document.createElement('br'),
    el('span','small',result.detail));line.append(lm,el('span','pill '+color,result.headline));
@@ -268,6 +283,27 @@ function renderDetail(x){
  guideBtn.addEventListener('click',async()=>{await reqUpdate(guideBtn,name);
   if(guideBtn.textContent.includes('queued')){guidanceQueued.add(name);guideBtn.disabled=true;}});
  fw.append(guideBtn);
+ if(x.manualConfirmation){
+  const undoBtn=el('button','secondary','Undo confirmation');
+  undoBtn.addEventListener('click',async()=>{undoBtn.disabled=true;
+   let r=await api({action:'manual-confirm-undo',device:name,mac:x.mac||''});
+   if(r.ok)poll();else{undoBtn.disabled=false;undoBtn.textContent='Try again';}});
+  fw.append(undoBtn);
+ }else{
+  const confirmBtn=el('button','secondary',"I checked — it's up to date");
+  const confirmBox=el('div');confirmBox.style.display='none';
+  confirmBox.append(el('p','','You checked this device yourself and it\'s up to date?'));
+  const fwInput=document.createElement('input');fwInput.placeholder='Firmware version (optional)';
+  fwInput.value=reported||'';fwInput.maxLength=80;confirmBox.append(fwInput);
+  const yesBtn=el('button','','Confirm');const noBtn=el('button','secondary','Cancel');
+  noBtn.addEventListener('click',()=>{confirmBox.style.display='none';confirmBtn.style.display='';});
+  yesBtn.addEventListener('click',async()=>{yesBtn.disabled=true;yesBtn.textContent='Saving…';
+   let r=await api({action:'manual-confirm',device:name,mac:x.mac||'',firmware:fwInput.value.trim()});
+   if(r.ok)poll();else{yesBtn.disabled=false;yesBtn.textContent='Try again';}});
+  confirmBox.append(yesBtn,noBtn);
+  confirmBtn.addEventListener('click',()=>{confirmBtn.style.display='none';confirmBox.style.display='block';});
+  fw.append(confirmBtn,confirmBox);
+ }
  box.append(fw);}
 async function checkFirmware(btn,x){btn.disabled=true;btn.textContent='Checking…';
  let r=await api({action:'firmware-check',device:friendlyName(x),mac:x.mac||''});
