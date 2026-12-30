@@ -1,7 +1,10 @@
-// DeviceKnight Sentry v1 — validator for the Sentinel cloud summary
-// (contracts/Report.schema.json, schemaVersion 1).
+// DeviceKnight PC check — validator for Sentinel/Sentry summaries.
+// schemaVersion 1 = legacy manual Sentinel summary (14 codes, kept so
+// stored reports and the session paste endpoint keep working).
+// schemaVersion 2 = automatic this-PC check run by the DeviceKnight
+// scanner shortcut (expanded codes + bounded numeric metrics only).
 //
-// Strict by design: exact field set, exact 14 check codes, exact status
+// Strict by design: exact field set, exact check codes per version, exact status
 // vocabulary, and the three capabilities Sentinel v1 does not have
 // (keylogger / tracking / malware) must stay "not_assessed" — a report
 // claiming otherwise is rejected, never stored. Coverage is recomputed
@@ -20,6 +23,31 @@ export const SENTINEL_CHECK_CODES = [
   "DK-STARTUP", "DK-EXT-CHROME", "DK-EXT-EDGE",
   "DK-KEYLOGGER", "DK-TRACKING", "DK-MALWARE",
 ];
+// v2 additions: automatic PC check (Dec 30). Counts/ages live in the
+// strict metrics object below — never names, paths, or file lists.
+export const SENTINEL_V2_EXTRA_CODES = [
+  "DK-DEF-QUICKSCAN", "DK-WIN-UPDATE", "DK-WIN-REBOOT", "DK-UAC",
+  "DK-ADMIN-ACCOUNT", "DK-RDP", "DK-SMB1", "DK-REMOTE-TOOLS",
+  "DK-BITLOCKER", "DK-SECUREBOOT",
+];
+export const SENTINEL_V2_CHECK_CODES = [
+  ...SENTINEL_CHECK_CODES.slice(0, 11),
+  ...SENTINEL_V2_EXTRA_CODES,
+  ...SENTINEL_CHECK_CODES.slice(11),
+];
+export const SENTINEL_METRIC_KEYS = [
+  "defenderSignatureAgeDays", "defenderQuickScanAgeDays", "defenderDetectionCount",
+  "windowsUpdateAgeDays", "startupCount", "remoteAccessToolCount",
+  "chromeExtensionCount", "chromeRiskyExtensionCount",
+  "edgeExtensionCount", "edgeRiskyExtensionCount",
+];
+const METRIC_MAX = {
+  defenderSignatureAgeDays: 3650, defenderQuickScanAgeDays: 3650,
+  defenderDetectionCount: 10000, windowsUpdateAgeDays: 3650,
+  startupCount: 1000, remoteAccessToolCount: 100,
+  chromeExtensionCount: 1000, chromeRiskyExtensionCount: 1000,
+  edgeExtensionCount: 1000, edgeRiskyExtensionCount: 1000,
+};
 export const SENTINEL_STATUSES = ["observed", "review", "not_assessed"];
 // Capabilities Sentinel v1 deliberately does not assess (schema const).
 export const SENTINEL_NOT_ASSESSED_ONLY = ["DK-KEYLOGGER", "DK-TRACKING", "DK-MALWARE"];
@@ -36,12 +64,23 @@ export const SENTINEL_CHECK_LABELS = {
   "DK-STARTUP": "Startup programs (Run keys)",
   "DK-EXT-CHROME": "Chrome extension permissions",
   "DK-EXT-EDGE": "Edge extension permissions",
+  "DK-DEF-QUICKSCAN": "Defender quick scan recency",
+  "DK-WIN-UPDATE": "Windows Update recency",
+  "DK-WIN-REBOOT": "Windows restart pending",
+  "DK-UAC": "User Account Control prompts",
+  "DK-ADMIN-ACCOUNT": "Daily account is an administrator",
+  "DK-RDP": "Remote Desktop",
+  "DK-SMB1": "Old SMBv1 file sharing",
+  "DK-REMOTE-TOOLS": "Remote-access tools present",
+  "DK-BITLOCKER": "BitLocker drive encryption",
+  "DK-SECUREBOOT": "Secure Boot",
   "DK-KEYLOGGER": "Keylogger / spyware detection",
   "DK-TRACKING": "Tracker detection",
   "DK-MALWARE": "Malware file scan",
 };
 
-const REPORT_FIELDS = ["schemaVersion", "scanId", "agentVersion", "scannedAtUtc", "coverage", "checks"];
+const REPORT_FIELDS_V1 = ["schemaVersion", "scanId", "agentVersion", "scannedAtUtc", "coverage", "checks"];
+const REPORT_FIELDS_V2 = [...REPORT_FIELDS_V1, "metrics"];
 const SCAN_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const AGENT_VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+)?$/;
 const UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,7})?Z$/;
@@ -60,8 +99,24 @@ export const SENTINEL_REPORT_MAX_BYTES = 64 * 1024;
 const isPlainObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 const bad = (msg) => { throw new BadInput(msg); };
 
-export function recomputeCoverage(checks) {
-  return SENTINEL_CHECK_CODES.some((c) => checks[c] === "not_assessed") ? "partial" : "limited";
+export function recomputeCoverage(checks, codes = SENTINEL_CHECK_CODES) {
+  return codes.some((c) => checks[c] === "not_assessed") ? "partial" : "limited";
+}
+
+function validateMetrics(input) {
+  if (!isPlainObject(input)) bad("invalid sentinel metrics");
+  const keys = Object.keys(input);
+  if (keys.length !== SENTINEL_METRIC_KEYS.length ||
+      !SENTINEL_METRIC_KEYS.every((k) => k in input)) bad("invalid sentinel metrics");
+  const metrics = {};
+  for (const key of SENTINEL_METRIC_KEYS) {
+    const v = input[key];
+    if (v !== null && (!Number.isInteger(v) || v < 0 || v > METRIC_MAX[key])) {
+      bad("invalid sentinel metric value");
+    }
+    metrics[key] = v;
+  }
+  return metrics;
 }
 
 // Validate + sanitize a Sentinel summary. Returns a fresh summary-only
@@ -70,11 +125,13 @@ export function recomputeCoverage(checks) {
 // reports, whose scan time legitimately ages past the ingest window.
 export function validateSentinelReport(input, { now = Date.now(), enforceWindow = true } = {}) {
   if (!isPlainObject(input)) bad("invalid sentinel report");
+  if (input.schemaVersion !== 1 && input.schemaVersion !== 2) bad("unsupported sentinel schema version");
+  const fields = input.schemaVersion === 2 ? REPORT_FIELDS_V2 : REPORT_FIELDS_V1;
+  const codes = input.schemaVersion === 2 ? SENTINEL_V2_CHECK_CODES : SENTINEL_CHECK_CODES;
   const keys = Object.keys(input);
-  if (keys.length !== REPORT_FIELDS.length || !REPORT_FIELDS.every((f) => f in input)) {
+  if (keys.length !== fields.length || !fields.every((f) => f in input)) {
     bad("invalid sentinel report fields");
   }
-  if (input.schemaVersion !== 1) bad("unsupported sentinel schema version");
   if (typeof input.scanId !== "string" || !SCAN_ID_RE.test(input.scanId)) bad("invalid sentinel scan id");
   if (typeof input.agentVersion !== "string" || input.agentVersion.length > 32 ||
       !AGENT_VERSION_RE.test(input.agentVersion)) bad("invalid sentinel agent version");
@@ -89,12 +146,12 @@ export function validateSentinelReport(input, { now = Date.now(), enforceWindow 
 
   if (!isPlainObject(input.checks)) bad("invalid sentinel checks");
   const checkKeys = Object.keys(input.checks);
-  if (checkKeys.length !== SENTINEL_CHECK_CODES.length ||
-      !SENTINEL_CHECK_CODES.every((c) => c in input.checks)) {
+  if (checkKeys.length !== codes.length ||
+      !codes.every((c) => c in input.checks)) {
     bad("invalid sentinel checks");
   }
   const checks = {};
-  for (const code of SENTINEL_CHECK_CODES) {
+  for (const code of codes) {
     const status = input.checks[code];
     if (!SENTINEL_STATUSES.includes(status)) bad("invalid sentinel check status");
     if (SENTINEL_NOT_ASSESSED_ONLY.includes(code) && status !== "not_assessed") {
@@ -103,17 +160,19 @@ export function validateSentinelReport(input, { now = Date.now(), enforceWindow 
     checks[code] = status;
   }
 
-  const coverage = recomputeCoverage(checks);
+  const coverage = recomputeCoverage(checks, codes);
   if (input.coverage !== coverage) bad("sentinel coverage does not match checks");
 
-  return {
-    schemaVersion: 1,
+  const out = {
+    schemaVersion: input.schemaVersion,
     scanId: input.scanId,
     agentVersion: input.agentVersion,
     scannedAtUtc: new Date(scannedMs).toISOString(),
     coverage,
     checks,
   };
+  if (input.schemaVersion === 2) out.metrics = validateMetrics(input.metrics);
+  return out;
 }
 
 // --- Sentinel CLI local-report adapter (Round 3) ---
@@ -199,8 +258,8 @@ export function normalizeSentinelReport(input, opts = {}) {
 
 export function summarizeSentinelChecks(checks) {
   const counts = { observed: 0, review: 0, not_assessed: 0 };
-  for (const code of SENTINEL_CHECK_CODES) {
-    if (checks && counts[checks[code]] !== undefined) counts[checks[code]]++;
+  for (const code of Object.keys(checks || {})) {
+    if (counts[checks[code]] !== undefined) counts[checks[code]]++;
   }
   return counts;
 }

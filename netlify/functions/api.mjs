@@ -18,14 +18,16 @@ const json = (data, status = 200, headers = {}) =>
     headers: { "content-type": "application/json", "cache-control": "no-store", ...headers },
   });
 const fail = (status, error) => json({ error }, status);
-// Sentry v1 (Sentinel summary): stored on the home record as summary
-// only (validated codes/statuses + receipt time), capped at 20. Pilot
-// ingest is session-bound manual paste/upload from the dashboard — there
-// is deliberately NO device credential yet, and the inventory upload
-// token must not be reused for Sentinel. A scoped write-only device
-// credential with pairing/revocation is the pre-launch design in the
-// Sentinel API contract; until then only the signed-in owner can add a
-// report to their own home.
+// PC check (Sentinel/Sentry summary): stored on the home record as
+// summary only (validated codes/statuses/metrics + receipt time),
+// capped at 20. Two ingest paths, same strict validator:
+//  - sentinel-upload: the scanner shortcut sends the automatic
+//    this-PC check with the pairing/upload token. Credential scope,
+//    honestly: that token is write-only — inventory upload + PC-check
+//    summary write for its own home. It grants no dashboard/read
+//    access. Pairing/revocation hardening remains pre-launch work.
+//  - sentinel-report: legacy session-bound manual paste (kept for
+//    compatibility; removed from the customer UI Dec 30).
 const SENTINEL_HISTORY_CAP = 20;
 function sentinelHistory(rec) {
   const list = Array.isArray(rec?.sentinelReports) ? rec.sentinelReports : [];
@@ -46,6 +48,35 @@ const pub = (rec) => ({
   sentinelReportCount: sentinelHistory(rec).length,
 });
 const downloadName = (uploadToken) => `DeviceKnight-${uploadToken}.exe`;
+
+// Shared PC-check store: duplicate scanId + identical summary is
+// idempotent, same scanId + changed summary is a 409 conflict, append
+// merges onto the latest record (preserves concurrent inventory
+// upload), history capped at 20.
+async function storeSentinelSummary(store, homeCode, rec, summary) {
+  const latest = (await store.get(homeCode, { type: "json" })) || rec;
+  const history = sentinelHistory(latest);
+  const existing = history.find((r) => r.scanId === summary.scanId);
+  if (existing) {
+    const { receivedAt, ...existingSummary } = existing;
+    if (JSON.stringify(existingSummary) === JSON.stringify(summary)) {
+      return { status: 200, body: { ok: true, duplicate: true, report: existing } };
+    }
+    return { status: 409, body: { error: "sentinel scan id already recorded with different results" } };
+  }
+  const stored = { ...summary, receivedAt: new Date().toISOString() };
+  const merged = await writeHomeMerged(store, homeCode, rec, (fresh) => {
+    const freshHistory = sentinelHistory(fresh);
+    const raced = freshHistory.find((r) => r.scanId === summary.scanId);
+    if (raced) {
+      fresh.sentinelReports = freshHistory;
+      return { duplicate: true, report: raced, count: freshHistory.length };
+    }
+    fresh.sentinelReports = [...freshHistory, stored].slice(-SENTINEL_HISTORY_CAP);
+    return { duplicate: false, report: stored, count: fresh.sentinelReports.length };
+  });
+  return { status: merged.duplicate ? 200 : 201, body: { ok: true, ...merged } };
+}
 
 // Merge-on-write for home-record mutations: re-read the latest stored
 // record and apply only this operation's change, so a mutation based
@@ -327,6 +358,27 @@ export function createHandler(store, env = process.env) {
         return json({ ok: true, count });
       }
 
+      if (action === "sentinel-upload") {
+        // Automatic PC check from the scanner shortcut. Pairing/upload
+        // token auth (write-only, own home only — see scope note at
+        // top). No session/CSRF: the scanner is not a browser. Strict
+        // fields + strict summary validator; nothing else is stored.
+        const presented = cleanStr(body.token || body.code, 100);
+        await rateLimit(store, `sentinel-upload:${hashToken(presented || "")}`, 60);
+        const extra = Object.keys(body).filter((k) => !["action", "token", "code", "report"].includes(k));
+        if (extra.length || !body.report) return fail(400, "invalid sentinel report");
+        if (new TextEncoder().encode(JSON.stringify(body.report)).length > SENTINEL_REPORT_MAX_BYTES) {
+          return fail(413, "sentinel report too large");
+        }
+        const homeCode = presented ? await homeForUploadToken(store, presented) : null;
+        const rec = homeCode ? await store.get(homeCode, { type: "json" }) : null;
+        if (!rec) return fail(401, "unauthorized");
+        if (rec.verificationRequired && !rec.verified) return fail(403, "email verification required");
+        const summary = normalizeSentinelReport(body.report);
+        const result = await storeSentinelSummary(store, homeCode, rec, summary);
+        return json(result.body, result.status);
+      }
+
       // Session mutations: session cookie only, CSRF header required, and the
       // record is loaded by sessionCode alone so cross-tenant access is impossible.
       const token = cookieToken(req);
@@ -341,8 +393,8 @@ export function createHandler(store, env = process.env) {
       }
 
       if (action === "sentinel-report") {
-        // Session-bound + CSRF (enforced above); no device credential in
-        // the pilot (see sentinelHistory note). Accepts both the cloud
+        // Legacy session-bound + CSRF paste path (compat only; the
+        // customer UI no longer offers it). Accepts both the cloud
         // summary (Report.schema.json) and the Sentinel CLI's local
         // report format; the CLI adapter strips evidence/advice strings
         // and stores summary only. Either way the strict validator
@@ -355,30 +407,8 @@ export function createHandler(store, env = process.env) {
           return fail(413, "sentinel report too large");
         }
         const summary = normalizeSentinelReport(body.report);
-        // Decide duplicate/conflict against the LATEST record and merge
-        // the append onto it, preserving a concurrent inventory upload.
-        const latest = (await store.get(sessionCode, { type: "json" })) || rec;
-        const history = sentinelHistory(latest);
-        const existing = history.find((r) => r.scanId === summary.scanId);
-        if (existing) {
-          const { receivedAt, ...existingSummary } = existing;
-          if (JSON.stringify(existingSummary) === JSON.stringify(summary)) {
-            return json({ ok: true, duplicate: true, report: existing });
-          }
-          return fail(409, "sentinel scan id already recorded with different results");
-        }
-        const stored = { ...summary, receivedAt: new Date().toISOString() };
-        const merged = await writeHomeMerged(store, sessionCode, rec, (fresh) => {
-          const freshHistory = sentinelHistory(fresh);
-          const raced = freshHistory.find((r) => r.scanId === summary.scanId);
-          if (raced) { // concurrent identical submit landed first
-            fresh.sentinelReports = freshHistory;
-            return { duplicate: true, report: raced, count: freshHistory.length };
-          }
-          fresh.sentinelReports = [...freshHistory, stored].slice(-SENTINEL_HISTORY_CAP);
-          return { duplicate: false, report: stored, count: fresh.sentinelReports.length };
-        });
-        return json({ ok: true, ...merged }, merged.duplicate ? 200 : 201);
+        const result = await storeSentinelSummary(store, sessionCode, rec, summary);
+        return json(result.body, result.status);
       }
       if (action === "set-password") {
         // Existing homes created before passwords existed set one here
