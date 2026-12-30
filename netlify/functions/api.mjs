@@ -6,12 +6,13 @@ import { BadInput, LIMITS, validateRegister, validateInventory, publicRecord, cl
 import {
   requestLogin, verifyLoginToken, newHouseholdCode, createSession, sessionHome,
   destroySession, sessionCookie, clearCookie, cookieToken, issueUploadToken,
-  ensureUploadToken, homeForUploadToken, hashToken, smtpConfigured, findHomesByEmail,
+  ensureUploadToken, homeForUploadToken, hashToken, smtpConfigured, findHomesByEmail, sendMail,
 } from "./auth.mjs";
 import { hashPassword, verifyPassword, passwordProblem, hasPassword } from "./password.mjs";
 import { analyzeDevices, summarize } from "./sentry.mjs";
 import { validateSentinelReport, normalizeSentinelReport, SENTINEL_REPORT_MAX_BYTES } from "./sentry-report.mjs";
 import { assessFirmware } from "./firmware.mjs";
+import { diffDevices, appendEvents, proofReport, SCAN_HISTORY_CAP } from "./changes.mjs";
 
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), {
@@ -43,11 +44,17 @@ function sentinelHistory(rec) {
   return out;
 }
 const sentinelLatest = (rec) => sentinelHistory(rec).at(-1) || null;
-const pub = (rec) => ({
-  ...publicRecord(rec, analyzeDevices, summarize),
-  sentinelLatest: sentinelLatest(rec),
-  sentinelReportCount: sentinelHistory(rec).length,
-});
+const pub = (rec) => {
+  const base = publicRecord(rec, analyzeDevices, summarize);
+  return {
+    ...base,
+    sentinelLatest: sentinelLatest(rec),
+    sentinelReportCount: sentinelHistory(rec).length,
+    changeEvents: (Array.isArray(rec.changeEvents) ? rec.changeEvents : []).slice(-100),
+    proof: proofReport(rec, base.devices),
+    emailAlerts: smtpConfigured(),
+  };
+};
 const downloadName = (uploadToken) => `DeviceKnight-${uploadToken}.exe`;
 
 // Shared PC-check store: duplicate scanId + identical summary is
@@ -348,15 +355,42 @@ export function createHandler(store, env = process.env) {
         // DK-202: a pending (unverified) home cannot store inventory.
         if (rec.verificationRequired && !rec.verified) return fail(403, "email verification required");
         const devices = validateInventory(body.inventory);
-        // Merge onto the latest record so this upload preserves fields
-        // written since `rec` was loaded (Sentinel history, verified…).
+        // Resident-agent change detection: diff vs previous inventory
+        // inside the merged write so the baseline is the latest stored
+        // devices. First-ever scan is baseline — no new-device alerts.
+        let freshEvents = [];
         const count = await writeHomeMerged(store, rec.code || homeCode || presented, rec, (latest) => {
+          const baseline = !Array.isArray(latest.scanHistory) || latest.scanHistory.length === 0;
+          freshEvents = diffDevices(latest.devices || [], devices, { baseline });
+          latest.changeEvents = appendEvents(latest.changeEvents, freshEvents);
+          const analyzed = analyzeDevices(devices);
+          const needing = analyzed.filter((d) => d.status === "orange" || d.status === "red").length;
+          latest.scanHistory = [...(Array.isArray(latest.scanHistory) ? latest.scanHistory : []),
+            { at: new Date().toISOString(), count: devices.length, needingAttention: needing }]
+            .slice(-SCAN_HISTORY_CAP);
           latest.devices = devices;
           latest.updated = new Date().toISOString();
           latest.scanRequested = false;
           return devices.length;
         });
-        return json({ ok: true, count });
+        // New-device email alert only when SMTP is configured; until
+        // then alerts are dashboard-only (documented, never faked).
+        const newOnes = freshEvents.filter((e) => e.type === "new-device");
+        if (newOnes.length && smtpConfigured(env) && rec.email) {
+          try {
+            await sendMail({
+              user: env.ZOHO_SMTP_USER, pass: env.ZOHO_SMTP_PASS,
+              host: env.ZOHO_SMTP_HOST || "smtp.zoho.com",
+              port: Number(env.ZOHO_SMTP_PORT || 465),
+              to: rec.email,
+              subject: "DeviceKnight: new device on your home network",
+              text: "A new device joined your home network: " +
+                newOnes.map((e) => e.name).join(", ") +
+                ".\n\nOpen your dashboard to confirm you recognize it:\nhttps://deviceknight.com/app.html\n\nIf you don't recognize it, change your Wi-Fi password and remove it.",
+            });
+          } catch { /* dashboard alert still stands */ }
+        }
+        return json({ ok: true, count, changes: freshEvents.length });
       }
 
       if (action === "sentinel-upload") {
@@ -480,6 +514,17 @@ export function createHandler(store, env = process.env) {
           latest.firmwareChecks = [...list, record].slice(-50);
         });
         return json({ ok: true, ...result, queued: record.status === "guidance-queued", deduped });
+      }
+      if (action === "event-ack") {
+        await rateLimit(store, `event-ack:${sessionCode}`, 60);
+        const id = cleanStr(body.id, 40) || "";
+        let found = false;
+        await writeHomeMerged(store, sessionCode, rec, (latest) => {
+          latest.changeEvents = (Array.isArray(latest.changeEvents) ? latest.changeEvents : [])
+            .map((e) => e.id === id ? (found = true, { ...e, acknowledged: true }) : e);
+        });
+        if (!found) return fail(404, "alert not found");
+        return json({ ok: true });
       }
       if (action === "export") {
         return json({ ...pub(rec), email: rec.email, exportedAt: new Date().toISOString() });

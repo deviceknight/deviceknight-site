@@ -1,0 +1,93 @@
+// Device identity inference (Dec 30 live-test fix): manufacturer/type
+// from MAC OUI + hostname/friendly patterns when the device itself
+// reports nothing (Ring/Vilo are cloud-managed and answer nothing
+// locally — but we still know who they are). Inference only fills
+// blanks; reported values always win. No model is ever invented.
+// OUI prefixes curated/verified Dec 30, 2026 (IEEE registry mirrors;
+// Vilo E8DA00 = Kivo Technology per FCC label; Yealink 805EC0).
+const OUI = {
+  // Ring LLC blocks (IEEE) — note many Ring units use chip-vendor
+  // MACs, so hostname pattern below matters as much as OUI.
+  "00B463": ["Ring", "Camera / doorbell"], "187F88": ["Ring", "Camera / doorbell"],
+  "242BD6": ["Ring", "Camera / doorbell"], "343EA4": ["Ring", "Camera / doorbell"],
+  "50E467": ["Ring", "Camera / doorbell"], "54E019": ["Ring", "Camera / doorbell"],
+  "5C475E": ["Ring", "Camera / doorbell"], "649A63": ["Ring", "Camera / doorbell"],
+  "90486C": ["Ring", "Camera / doorbell"], "9C7613": ["Ring", "Camera / doorbell"],
+  "AC9FC3": ["Ring", "Camera / doorbell"], "C4DBAD": ["Ring", "Camera / doorbell"],
+  "CC3BFB": ["Ring", "Camera / doorbell"], "001B5E": ["Ring", "Camera / doorbell"],
+  "8C85C1": ["Ring", "Camera / doorbell"],
+  "E8DA00": ["Vilo", "Mesh Wi-Fi node"],
+  "805EC0": ["Yealink", "Desk phone"], "805E0C": ["Yealink", "Desk phone"],
+  "001243": ["Roku", "TV / streaming"], "B0A737": ["Roku", "TV / streaming"],
+  "C8319F": ["Roku", "TV / streaming"], "D83134": ["Roku", "TV / streaming"],
+  "001E58": ["Ubiquiti", "Router / network gear"], "24A43C": ["Ubiquiti", "Router / network gear"],
+  "44D9E7": ["Ubiquiti", "Router / network gear"], "788A20": ["Ubiquiti", "Router / network gear"],
+  "B4FBE4": ["Ubiquiti", "Router / network gear"], "F09FC2": ["Ubiquiti", "Router / network gear"],
+  "001A2B": ["Synology", "NAS / storage"], "9009D0": ["Synology", "NAS / storage"],
+  "00089B": ["QNAP", "NAS / storage"],
+  "001788": ["Philips Hue", "Smart home / IoT"], "ECB5FA": ["Philips Hue", "Smart home / IoT"],
+  "001A4D": ["Sonos", "Smart home / IoT"], "347E5C": ["Sonos", "Smart home / IoT"],
+  "B8E937": ["Sonos", "Smart home / IoT"],
+  "001F7B": ["Wyze", "Camera / doorbell"], "2CAA8E": ["Wyze", "Camera / doorbell"],
+  "7C78B2": ["Wyze", "Camera / doorbell"],
+  "000E8F": ["Axis", "Camera / doorbell"], "ACCC8E": ["Axis", "Camera / doorbell"],
+  "000E2D": ["Hikvision", "Camera / doorbell"], "C056E3": ["Hikvision", "Camera / doorbell"],
+  "001F54": ["Dahua", "Camera / doorbell"], "3CEF8C": ["Dahua", "Camera / doorbell"],
+};
+// Hostname / friendly-name / vendor patterns, first match wins.
+const PATTERNS = [
+  [/^ring[-_ ]|ring doorbell|ring camera/i, "Ring", "Camera / doorbell"],
+  [/vilo/i, "Vilo", "Mesh Wi-Fi node"],
+  [/amplifi|afi-[a-z]/i, "AmpliFi (Ubiquiti)", "Router / network gear"],
+  [/yealink|sip-t\d/i, "Yealink", "Desk phone"],
+  [/attlocal|at&t gateway|arris bgw|pace 5268|nvg\d/i, "AT&T gateway", "Router / network gear"],
+  [/roku/i, "Roku", "TV / streaming"],
+  [/tizen|samsung.*tv|tv.*samsung/i, "Samsung", "TV / streaming"],
+  [/laserjet|officejet|deskjet|envy|hp[0-9a-f]{6}/i, "HP", "Printer"],
+  [/ecotank|epson/i, "Epson", "Printer"],
+  [/pixma|canon/i, "Canon", "Printer"],
+  [/brother (mfc|hl|dcp)/i, "Brother", "Printer"],
+  [/chromecast|google home|nest/i, "Google", "TV / streaming"],
+  [/echo|alexa|fire tv|firetv/i, "Amazon", "Smart home / IoT"],
+  [/sonos/i, "Sonos", "Smart home / IoT"],
+  [/hue bridge|philips hue/i, "Philips Hue", "Smart home / IoT"],
+  [/diskstation|synology/i, "Synology", "NAS / storage"],
+  [/qnap/i, "QNAP", "NAS / storage"],
+  [/iphone|ipad/i, "Apple", "Phone / tablet / wearable"],
+  [/macbook|imac|mac mini/i, "Apple", "Computer"],
+  [/bravia/i, "Sony", "TV / streaming"],
+  [/webos|lg tv/i, "LG", "TV / streaming"],
+  [/wyze/i, "Wyze", "Camera / doorbell"],
+  [/hikvision/i, "Hikvision", "Camera / doorbell"],
+  [/dahua/i, "Dahua", "Camera / doorbell"],
+  [/reolink/i, "Reolink", "Camera / doorbell"],
+  [/doorbell/i, null, "Camera / doorbell"],
+  [/printer/i, null, "Printer"],
+  [/gateway|router/i, null, "Router / network gear"],
+];
+const ouiOf = (mac) => String(mac || "").replace(/[^0-9a-f]/gi, "").toUpperCase().slice(0, 6);
+// Returns {manufacturer?, type?} inferred, or {} when truly unknown.
+export function inferIdentity(rec) {
+  const text = [rec.hostname, rec.friendly_name, rec.name, rec.vendor,
+    rec.manufacturer, rec.model].filter(Boolean).join(" ");
+  for (const [re, maker, type] of PATTERNS) {
+    if (re.test(text)) return { manufacturer: maker || undefined, type };
+  }
+  const hit = OUI[ouiOf(rec.mac)];
+  if (hit) return { manufacturer: hit[0], type: hit[1] };
+  // Vendor string from scanner OUI map counts as manufacturer.
+  if (rec.vendor && !/private|randomized/i.test(rec.vendor)) {
+    return { manufacturer: String(rec.vendor).replace(/\/Amazon$/, "") };
+  }
+  return {};
+}
+// Fill blanks in-place on a copy; reported values win. A device we can
+// name is never "unknown".
+export function enrichIdentity(rec) {
+  const out = { ...rec };
+  const inf = inferIdentity(out);
+  if (!out.manufacturer && inf.manufacturer) out.manufacturer = inf.manufacturer;
+  const type = String(out.device_type || out.type || "").trim();
+  if ((!type || type.toLowerCase() === "unknown") && inf.type) out.device_type = inf.type;
+  return out;
+}
