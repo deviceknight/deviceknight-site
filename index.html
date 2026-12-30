@@ -173,7 +173,7 @@
         --line: rgba(169, 188, 217, 0.28);
         --node-bg: #06255e;
         --node-border: rgba(169, 188, 217, 0.45);
-        --page: 1060px;
+        --page: 1180px;
         --gutter: clamp(1rem, 4.5vw, 1.5rem);
       }
       * { box-sizing: border-box; }
@@ -201,10 +201,10 @@
         gap: 0.25rem 1rem;
         max-width: var(--page);
         margin: 0 auto;
-        padding: 1.1rem var(--gutter) 0;
+        padding: 1.35rem var(--gutter) 0;
       }
       .wordmark {
-        font-size: 1.15rem;
+        font-size: 1.35rem;
         font-weight: 800;
         letter-spacing: 0.01em;
         text-decoration: none;
@@ -225,24 +225,24 @@
       .hero {
         max-width: var(--page);
         margin: 0 auto;
-        padding: 2.2rem var(--gutter) 0;
+        padding: clamp(2.4rem, 5vw, 4rem) var(--gutter) 0;
         text-align: center;
       }
       h1 {
         margin: 0 auto;
-        max-width: 19ch;
-        font-size: clamp(2rem, 5.4vw, 3.4rem);
-        line-height: 1.08;
+        max-width: 17ch;
+        font-size: clamp(2.55rem, 6.4vw, 4.65rem);
+        line-height: 1.04;
         font-weight: 800;
         letter-spacing: -0.015em;
         text-wrap: balance;
       }
       h1 .guard { color: var(--accent); }
       .sub {
-        margin: 1rem auto 0;
-        max-width: 52ch;
+        margin: 1.35rem auto 0;
+        max-width: 54ch;
         color: var(--muted);
-        font-size: clamp(1rem, 2.4vw, 1.13rem);
+        font-size: clamp(1.05rem, 2.4vw, 1.22rem);
         line-height: 1.55;
         text-wrap: balance;
       }
@@ -250,10 +250,10 @@
       /* ---------- network stage ---------- */
       .stage {
         position: relative;
-        width: min(100%, 540px, 80svh);
+        width: min(100%, 690px, 86svh);
         aspect-ratio: 1 / 1;
         container-type: inline-size;
-        margin: 0.6rem auto 0;
+        margin: 1.4rem auto 0;
       }
       .stage svg.wires {
         position: absolute;
@@ -280,7 +280,7 @@
         position: absolute;
         left: 50%;
         top: 50%;
-        height: 58%;
+        height: 63%;
         transform: translate(-50%, -50%);
         pointer-events: none;
         user-select: none;
@@ -345,8 +345,8 @@
       .node .disc {
         width: clamp(42px, 11.5vw, 62px);
         height: clamp(42px, 11.5vw, 62px);
-        width: clamp(40px, 11.5cqw, 64px);
-        height: clamp(40px, 11.5cqw, 64px);
+        width: clamp(44px, 11.5cqw, 72px);
+        height: clamp(44px, 11.5cqw, 72px);
         border-radius: 50%;
         background: var(--node-bg);
         border: 1.5px solid var(--node-border);
@@ -357,7 +357,7 @@
       .node svg { width: 52%; height: 52%; }
       .node .label {
         font-size: 0.72rem;
-        font-size: clamp(0.62rem, 2.4cqw, 0.78rem);
+        font-size: clamp(0.68rem, 2.4cqw, 0.86rem);
         font-weight: 600;
         letter-spacing: 0.04em;
         color: var(--muted);
@@ -379,8 +379,8 @@
 
       .caption {
         min-height: 1.6em;
-        margin: 0.4rem auto 0;
-        max-width: 56ch;
+        margin: 0.9rem auto 0;
+        max-width: 58ch;
         color: var(--muted);
         font-size: 0.98rem;
         line-height: 1.5;
@@ -394,7 +394,7 @@
         flex-wrap: wrap;
         justify-content: center;
         gap: 0.8rem;
-        margin-top: 1.5rem;
+        margin-top: 1.7rem;
       }
       .btn {
         display: inline-flex;
@@ -402,7 +402,7 @@
         justify-content: center;
         max-width: 100%;
         min-height: 48px;
-        padding: 0.8rem 1.7rem;
+        padding: 0.92rem 2rem;
         text-align: center;
         border-radius: 999px;
         font-weight: 700;
@@ -410,8 +410,9 @@
         text-decoration: none;
         transition: background 0.25s ease, border-color 0.25s ease, color 0.25s ease;
       }
-      .btn-primary { background: var(--accent); color: #fff; }
-      .btn-primary:hover { background: #ff5f52; }
+      .btn-primary { background: #d92d20; color: #fff; }
+      .btn:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+      .btn-primary:hover { background: #c2261a; }
       .btn-ghost { border: 1.5px solid var(--node-border); color: var(--ink); }
       .btn-ghost:hover { border-color: var(--silver); }
 
@@ -435,9 +436,10 @@
       }
       .steps {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-        gap: clamp(1.5rem, 3.5vw, 2.2rem);
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: clamp(1.5rem, 3.5vw, 2.6rem);
       }
+      @media (max-width: 760px) { .steps { grid-template-columns: 1fr; } }
       .step, .card, .plan-card { min-width: 0; }
       .step .num {
         font-size: 0.85rem;
@@ -447,7 +449,7 @@
       }
       .section-title {
         margin: 0 0 1.9rem;
-        font-size: clamp(1.55rem, 3.6vw, 2.1rem);
+        font-size: clamp(1.8rem, 4vw, 2.55rem);
         line-height: 1.18;
         font-weight: 800;
         letter-spacing: -0.015em;
@@ -843,12 +845,6 @@
           and tells you in plain English what needs updating &mdash; without you doing IT yourself.
           You go about life. We do the IT work.
         </p>
-        <p class="free-scan">
-          <strong>Free pilot scan:</strong> register, download one small Windows program, open it once.
-          In a few minutes you get your device list, risk flags, firmware and update guidance,
-          and a check of that PC. Free for the Founding 50 &mdash; no card required.
-        </p>
-
         <div class="stage" id="stage" aria-label="DeviceKnight connected to the devices in a home">
           <svg class="wires" viewBox="0 0 100 100" aria-hidden="true">
             <circle class="ring" cx="50" cy="50" r="38" />
@@ -871,21 +867,25 @@
 
         <div class="cta-row">
           <a class="btn btn-primary" href="/app.html">Get started free</a>
-          <a class="btn btn-ghost" href="/example.html">See a sample home</a>
           <a class="btn btn-ghost" href="#how">How it works</a>
         </div>
-        <p class="reassure"><a href="#installed">What gets installed, what we collect, and what leaves your home</a></p>
+        <p class="free-scan">
+          <strong>Free pilot scan:</strong> register, download one small Windows program, open it once.
+          In a few minutes you get your device list, risk flags, firmware and update guidance,
+          and a check of that PC. Free for the Founding 50 &mdash; no card required.
+        </p>
+        <p class="reassure"><a href="/example.html">See a sample home</a> (made-up devices) &middot; <a href="#installed">What gets installed, what we collect, and what leaves your home</a></p>
       </section>
 
       <section class="how" id="how" aria-labelledby="how-title">
         <h2 class="section-title" id="how-title">How DeviceKnight works</h2>
         <div class="steps">
-          <div class="step"><div class="num">01</div><h3>Register &amp; download</h3>
-            <p>Create your dashboard with your email and a name for your home, then download your personal copy of the scanner. No code to copy or paste, no card.</p></div>
-          <div class="step"><div class="num">02</div><h3>Open it once</h3>
-            <p>Open DeviceKnight on a Windows PC connected to your home Wi-Fi. It discovers the devices it can find, asks them directly for model and firmware where they answer, checks that PC&rsquo;s security settings, and sends the summary to your dashboard.</p></div>
-          <div class="step"><div class="num">03</div><h3>Review in plain English</h3>
-            <p>See what&rsquo;s connected, what&rsquo;s risky, and what&rsquo;s out of date. Follow the maker&rsquo;s own update steps with our guidance, or confirm &ldquo;I checked &mdash; it&rsquo;s up to date&rdquo; yourself. A weekly rescan watches for new devices.</p></div>
+          <div class="step"><div class="num">01</div><h3>Discover</h3>
+            <p>Register &amp; download, then open it once. Create your dashboard with your email and a name for your home, then download your personal copy of the scanner. No code to copy or paste, no card.</p></div>
+          <div class="step"><div class="num">02</div><h3>Inventory</h3>
+            <p>Open it once on your home network. Open DeviceKnight on a Windows PC connected to your home Wi-Fi. It discovers the devices it can find, asks them directly for model and firmware where they answer, checks that PC&rsquo;s security settings, and sends the summary to your dashboard.</p></div>
+          <div class="step"><div class="num">03</div><h3>Guard &amp; update</h3>
+            <p>Review in plain English. See what&rsquo;s connected, what&rsquo;s risky, and what&rsquo;s out of date. Follow the maker&rsquo;s own update steps with our guidance, or confirm &ldquo;I checked &mdash; it&rsquo;s up to date&rdquo; yourself. A weekly rescan watches for new devices.</p></div>
         </div>
         <p class="requirements"><strong>What you need:</strong> a Windows PC on the same home network as your devices. Administrator access is not required. Mac and mobile scanning are planned, not available yet. Some devices &mdash; doorbells and provider-managed gear, for example &mdash; don&rsquo;t report firmware locally; we label those honestly instead of guessing.</p>
         <div class="now-planned">
