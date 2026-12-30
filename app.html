@@ -170,6 +170,10 @@ function whatIsIt(x){const t=String(x.type||x.device_type||'');if(t)return t;
  if(/laptop|desktop/i.test(n))return'Computer on your network.';
  return'Device found on your home network.';}
 function kv(k,v){const d=el('div','kv');d.append(el('span','',k),el('b','',v||'Not reported'));return d;}
+const PROBE_LABELS={'ssdp':'device description','mdns':'network advertisement','roku-ecp':'Roku check','samsung-tv':'Samsung TV check','onvif':'camera check','http-description':'device description','snmp':'network identity check'};
+function firmwareFoundBy(x){const src=x.firmware_source||x.firmwareSource;
+ if(!(x.firmware||x.firmwareVersion))return'Not reported by this device';
+ return PROBE_LABELS[src]||'scan';}
 function openDevice(x){selectedKey=deviceKey(x);renderDetail(x);
  $('deviceDetail').scrollIntoView({behavior:'smooth',block:'start'});}
 function closeDevice(){selectedKey='';$('deviceDetail').style.display='none';$('deviceDetail').replaceChildren();}
@@ -188,14 +192,14 @@ function renderDetail(x){
  (x.findings||[]).forEach(f=>{const d=el('div','kv');
   d.append(el('span','',f.severity),el('b','',f.reason+(f.action?' '+f.action:'')));box.append(d);});
  box.append(kv('Manufacturer',x.manufacturer||x.vendor),kv('Model',x.model),
-  kv('Firmware reported',x.firmware||x.firmwareVersion),
+  kv('Firmware reported',x.firmware||x.firmwareVersion),kv('Firmware found by',firmwareFoundBy(x)),
   kv('IP address',x.ip||x.address),kv('MAC address',x.mac),
   kv('Serial number',x.serial||x.serialNumber),
   kv('Last seen',x.last_seen?new Date(x.last_seen).toLocaleString():(lastScanAt?new Date(lastScanAt).toLocaleString()+' (last scan)':'')));
  // Firmware check box
  const fw=el('div','fwbox');fw.append(el('h3','','Firmware check'));
  const reported=x.firmware||x.firmwareVersion;
- fw.append(el('p','',reported?'Firmware reported: '+reported:'This device didn’t report its firmware in the scan.'));
+ fw.append(el('p','',reported?'Firmware reported: '+reported+' (found by '+firmwareFoundBy(x)+')':'This device didn’t report its firmware, even when asked directly in the scan.'));
  const result=fwResults[selectedKey];
  if(result){
   const color=result.verdict==='up-to-date'?'green':result.verdict==='update-available'?'orange':'gray';
