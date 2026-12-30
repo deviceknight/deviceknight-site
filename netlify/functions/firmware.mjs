@@ -1,0 +1,194 @@
+// Curated firmware knowledge, checked against official maker pages on
+// 2026-12-30. Rules:
+// - latestKnown is set ONLY where the maker publishes an exact latest
+//   version for an identifiable model/family. Never invent a version.
+// - Everything else is "maker check needed": exact model decides, and
+//   the maker's own app/menu is the authority. We link the official
+//   support/update page and give the plain menu path.
+// - A verdict of up-to-date/update-available requires BOTH a reported
+//   firmware version from the scan AND a curated latestKnown.
+// - Nothing here updates a device. After any maker update, only a new
+//   scan confirms the new version.
+
+export const FIRMWARE_CHECKED_DATE = "2026-12-30";
+
+// Each entry: match(deviceText, reportedFirmware) -> bool,
+// latestKnown (string|null), maker, supportUrl (official domain only),
+// howTo (plain menu path), note.
+export const FIRMWARE_CATALOG = [
+  {
+    id: "vilo-wifi6",
+    maker: "Vilo",
+    family: "Vilo Wi-Fi 6 mesh",
+    // Family identified by reported firmware train 5.17.x (official
+    // release notes split Wi-Fi 5 = 5.16.x, Wi-Fi 6 = 5.17.x).
+    match: (text, fw) => /vilo/i.test(text) && /^5\.17\./.test(fw || ""),
+    latestKnown: "5.17.0.109",
+    supportUrl: "https://support.viloliving.com/hc/en-us/articles/4406640501143-App-Firmware-Release-Notes",
+    howTo: "Open the Vilo app → Settings → Firmware Upgrade. If an update is offered, tap Upgrade All.",
+    note: "Latest version in Vilo's official release notes, checked 2026-12-30.",
+  },
+  {
+    id: "vilo-wifi5",
+    maker: "Vilo",
+    family: "Vilo Wi-Fi 5 mesh",
+    match: (text, fw) => /vilo/i.test(text) && /^5\.16\./.test(fw || ""),
+    latestKnown: "5.16.1.33",
+    supportUrl: "https://support.viloliving.com/hc/en-us/articles/4406640501143-App-Firmware-Release-Notes",
+    howTo: "Open the Vilo app → Settings → Firmware Upgrade. If an update is offered, tap Upgrade All.",
+    note: "Latest version in Vilo's official release notes, checked 2026-12-30.",
+  },
+  {
+    id: "vilo-generic",
+    maker: "Vilo",
+    family: "Vilo mesh",
+    match: (text) => /vilo/i.test(text),
+    latestKnown: null,
+    supportUrl: "https://support.viloliving.com/hc/en-us/articles/4408795913751-How-to-Update-Your-Vilo-Firmware",
+    howTo: "Open the Vilo app → Settings → Firmware Upgrade. The app says “Latest version” when you are current, and offers Upgrade All when you are not. You can also turn on Automatic Firmware Upgrade there.",
+    note: "Maker check needed — Vilo Wi-Fi 5 and Wi-Fi 6 use different firmware, and this scan did not report which one this is or its version.",
+  },
+  {
+    id: "amplifi-alien",
+    maker: "AmpliFi",
+    family: "AmpliFi Alien",
+    match: (text) => /amplifi/i.test(text) && /alien/i.test(text),
+    latestKnown: "4.0.6",
+    supportUrl: "https://help.amplifi.com/hc/en-us/articles/231456348-Firmware-Release-Notes",
+    howTo: "Open the AmpliFi app → tap the router → Update. The app checks and offers the update if one is available. Wi-Fi drops briefly while it restarts.",
+    note: "Latest Alien version in AmpliFi's official release notes, checked 2026-12-30.",
+  },
+  {
+    id: "amplifi-generic",
+    maker: "AmpliFi",
+    family: "AmpliFi router",
+    match: (text) => /amplifi|afi-/i.test(text),
+    latestKnown: null,
+    supportUrl: "https://help.amplifi.com/hc/en-us/articles/360017450154-Updating-or-Rolling-Back-the-AmpliFi-Firmware",
+    howTo: "Open the AmpliFi app → tap the router → About shows the current version; Update checks for a newer one and offers it if available. Wi-Fi drops briefly while it restarts.",
+    note: "Maker check needed — AmpliFi HD, Instant, Gamer's Edition and Alien use different firmware, and the exact model decides.",
+  },
+  {
+    id: "yealink-t53w",
+    maker: "Yealink",
+    family: "Yealink SIP-T53W desk phone",
+    match: (text) => /yealink/i.test(text) || /sip-t53w/i.test(text),
+    latestKnown: null,
+    supportUrl: "https://support.yealink.com/docs/sip-t53w/introduction/d8a7851e963d4b4eb7fcbb234bd0d379",
+    howTo: "Desk phones are usually updated by the phone service provider, not by hand. If this phone came from your provider, ask them to push the current firmware — updating it yourself can break its settings.",
+    note: "Maker check needed — Yealink publishes firmware per exact model on its support site, and provider-managed phones should stay on the provider's version.",
+  },
+  {
+    id: "roku",
+    maker: "Roku",
+    family: "Roku streaming device",
+    match: (text) => /roku/i.test(text),
+    latestKnown: null,
+    supportUrl: "https://support.roku.com/en-ca/article/update-the-software-on-your-streaming-device",
+    howTo: "On the Roku remote: Home → Settings → System → Software update → Check Now. Roku also checks by itself every day or so.",
+    note: "Maker check needed — Roku rolls software out by model, so the Roku itself is the authority.",
+  },
+  {
+    id: "samsung-tv",
+    maker: "Samsung",
+    family: "Samsung TV",
+    match: (text) => /samsung|tizen/i.test(text),
+    latestKnown: null,
+    supportUrl: "https://www.samsung.com/uk/support/tv-audio-video/how-do-i-update-the-software-on-my-samsung-smart-tv/",
+    howTo: "On the TV remote: Settings → Support → Software Update → Update Now (newer models: Settings → All Settings → Support). Turn on Auto Update in the same menu.",
+    note: "Maker check needed — Samsung firmware is per exact TV model and year, so the TV's own menu is the authority.",
+  },
+  {
+    id: "hp-printer",
+    maker: "HP",
+    family: "HP printer",
+    match: (text) => /\bhp\b|hewlett/i.test(text),
+    latestKnown: null,
+    supportUrl: "https://support.hp.com/us-en/document/ish_1776648-1643972-16",
+    howTo: "Open the HP app → your printer → Advanced Settings → General → Firmware Update. Or use the printer's own control panel update option. Never turn the printer off during an update.",
+    note: "Maker check needed — HP firmware is per exact printer model, so the HP app or printer panel is the authority.",
+  },
+  {
+    id: "ring",
+    maker: "Ring",
+    family: "Ring device",
+    match: (text) => /ring/i.test(text),
+    latestKnown: null,
+    supportUrl: "https://ring.com/support/articles/d89ce/Firmware-updates-for-Ring-devices?redirect=true",
+    howTo: "Ring updates itself automatically — there is no update button to press. Keep it powered and on Wi-Fi; the Ring app's Device Health page shows its status.",
+    note: "Maker check needed — Ring pushes firmware automatically by model; nothing for you to install by hand.",
+  },
+  {
+    id: "att-gateway",
+    maker: "AT&T",
+    family: "AT&T gateway",
+    match: (text) => /at&t|attlocal|bgw\d+/i.test(text),
+    latestKnown: null,
+    supportUrl: "https://www.att.com/support/article/fixed-wireless-internet/KM1175558/",
+    howTo: "AT&T manages gateway software. Restarting the gateway (Smart Home Manager app → Wi-Fi → your gateway → Restart) picks up the latest version. It takes 10–15 minutes to come back.",
+    note: "Maker check needed — the gateway is AT&T-managed; exact model decides and AT&T pushes the software.",
+  },
+];
+
+// Numeric dotted version compare: "5.17.0.109" vs "5.17.0.99" -> 1.
+// Returns -1/0/1, or null if either side has no numeric version.
+export function compareVersions(a, b) {
+  const parse = (v) => {
+    const m = String(v || "").match(/\d+(?:\.\d+)*/);
+    return m ? m[0].split(".").map(Number) : null;
+  };
+  const pa = parse(a);
+  const pb = parse(b);
+  if (!pa || !pb) return null;
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d !== 0) return d > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+export function deviceText(d) {
+  return [d?.manufacturer, d?.vendor, d?.model, d?.name, d?.friendly_name,
+    d?.hostname, d?.type, d?.device_type].filter(Boolean).join(" ");
+}
+
+// Assess one scanned device. Returns a plain, honest result object the
+// dashboard can render verbatim.
+export function assessFirmware(device) {
+  const reported = String(device?.firmware || device?.firmwareVersion || "").trim() || null;
+  const text = deviceText(device);
+  const entry = FIRMWARE_CATALOG.find((e) => e.match(text, reported)) || null;
+
+  const base = {
+    reported,
+    maker: entry?.maker || null,
+    family: entry?.family || null,
+    latestKnown: entry?.latestKnown || null,
+    supportUrl: entry?.supportUrl || null,
+    howTo: entry?.howTo || null,
+    note: entry?.note || null,
+    checkedDate: FIRMWARE_CHECKED_DATE,
+  };
+
+  if (entry?.latestKnown && reported) {
+    const cmp = compareVersions(reported, entry.latestKnown);
+    if (cmp !== null && cmp >= 0) {
+      return { ...base, verdict: "up-to-date",
+        headline: "Up to date",
+        detail: `Firmware reported: ${reported}. Latest known for ${entry.family}: ${entry.latestKnown} (${entry.maker}, checked ${FIRMWARE_CHECKED_DATE}).` };
+    }
+    if (cmp !== null && cmp < 0) {
+      return { ...base, verdict: "update-available",
+        headline: "Update available",
+        detail: `Firmware reported: ${reported}. Latest known for ${entry.family}: ${entry.latestKnown} (${entry.maker}, checked ${FIRMWARE_CHECKED_DATE}).` };
+    }
+  }
+
+  // Honest unknown: no curated latest, or device didn't report firmware.
+  return { ...base, verdict: "cant-tell",
+    headline: "Can't tell yet",
+    detail: reported
+      ? `Firmware reported: ${reported}. ${entry ? entry.note : "Maker check needed — exact model decides, and we don't have a verified latest version for this device yet."}`
+      : `This device didn't report its firmware in the scan. ${entry ? entry.note : "Maker check needed — exact model decides."}` };
+}
