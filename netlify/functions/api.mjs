@@ -8,6 +8,7 @@ import {
   destroySession, sessionCookie, clearCookie, cookieToken, issueUploadToken,
   ensureUploadToken, homeForUploadToken, hashToken, smtpConfigured, findHomesByEmail,
 } from "./auth.mjs";
+import { hashPassword, verifyPassword, passwordProblem, hasPassword } from "./password.mjs";
 import { analyzeDevices, summarize } from "./sentry.mjs";
 import { validateSentinelReport, normalizeSentinelReport, SENTINEL_REPORT_MAX_BYTES } from "./sentry-report.mjs";
 
@@ -179,7 +180,9 @@ export function createHandler(store, env = process.env) {
 
       if (action === "register") {
         await rateLimit(store, `register:${ip}`, 10);
-        const { email, home } = validateRegister(body);
+        const { email, home, password } = validateRegister(body);
+        const pwProblem = passwordProblem(password);
+        if (pwProblem) throw new BadInput(pwProblem);
         // DK-202: when mail is configured, signup is PENDING until the
         // emailed magic link is redeemed — no session, no scanner
         // credential, no upload before ownership is verified. Duplicate
@@ -194,12 +197,15 @@ export function createHandler(store, env = process.env) {
         // verification, and any home still flagged unverified should be
         // verified via magic link before it is trusted.
         const requireVerification = smtpConfigured(env);
-        if (requireVerification) {
-          const existing = await findHomesByEmail(store, email);
-          if (existing.length) {
-            await requestLogin(store, email, env);
-            return json({ ok: true, pendingVerification: true }, 201);
-          }
+        // Duplicate email (any mode): never create a second, ambiguous
+        // home for the same login email, and never reveal that the
+        // email is registered. Same generic pending response as a new
+        // signup; when mail works, the existing owner gets a sign-in
+        // link (which is also the forgot-password path).
+        const existing = await findHomesByEmail(store, email);
+        if (existing.length) {
+          if (requireVerification) await requestLogin(store, email, env);
+          return json({ ok: true, pendingVerification: true }, 201);
         }
         const slot = await claimFoundingSlot(store, env);
         if (!slot.ok) return json({ ok: false, pilotFull: true, error: "pilot full" }, 403);
@@ -213,6 +219,7 @@ export function createHandler(store, env = process.env) {
           code, email, home, created: new Date().toISOString(),
           devices: [], scanRequested: true, updateRequests: [],
           verified: false, verificationRequired: requireVerification,
+          ...(await hashPassword(password)),
         };
         await store.setJSON(code, rec);
         await slot.release();
@@ -223,6 +230,33 @@ export function createHandler(store, env = process.env) {
         const uploadToken = await issueUploadToken(store, rec);
         const sessionToken = await createSession(store, code);
         return json({ ...pub(rec), downloadName: downloadName(uploadToken) }, 201,
+          { "set-cookie": sessionCookie(sessionToken) });
+      }
+
+      if (action === "login") {
+        // Email + password sign-in (primary path). Generic failure for
+        // unknown email, no-password home, and wrong password alike —
+        // no account enumeration. Magic link below stays as the
+        // forgot-password fallback.
+        await rateLimit(store, `login:${ip}`, 20);
+        const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+        await rateLimit(store, `login-email:${hashToken(email)}`, 10);
+        const password = typeof body.password === "string" ? body.password : "";
+        const homes = validEmail(email) ? await findHomesByEmail(store, email) : [];
+        let rec = null;
+        for (const home of homes) {
+          if (await verifyPassword(password, home)) { rec = home; break; }
+        }
+        if (!rec) {
+          if (!homes.length) await verifyPassword(password, null); // timing parity
+          return fail(401, "email or password incorrect");
+        }
+        if (rec.verificationRequired && !rec.verified) {
+          return fail(403, "email verification required");
+        }
+        const uploadToken = await ensureUploadToken(store, rec);
+        const sessionToken = await createSession(store, rec.code);
+        return json({ ...pub(rec), downloadName: downloadName(uploadToken) }, 200,
           { "set-cookie": sessionCookie(sessionToken) });
       }
 
@@ -345,6 +379,21 @@ export function createHandler(store, env = process.env) {
           return { duplicate: false, report: stored, count: fresh.sentinelReports.length };
         });
         return json({ ok: true, ...merged }, merged.duplicate ? 200 : 201);
+      }
+      if (action === "set-password") {
+        // Existing homes created before passwords existed set one here
+        // (session-authenticated). Changing an existing password also
+        // requires the current one.
+        await rateLimit(store, `set-password:${sessionCode}`, 10);
+        const pwProblem = passwordProblem(body.password);
+        if (pwProblem) throw new BadInput(pwProblem);
+        if (hasPassword(rec) &&
+            !(await verifyPassword(typeof body.currentPassword === "string" ? body.currentPassword : "", rec))) {
+          return fail(401, "email or password incorrect");
+        }
+        const fields = await hashPassword(body.password);
+        await writeHomeMerged(store, sessionCode, rec, (latest) => Object.assign(latest, fields));
+        return json({ ok: true, hasPassword: true });
       }
       if (action === "download-token") {
         const uploadToken = await issueUploadToken(store, rec);

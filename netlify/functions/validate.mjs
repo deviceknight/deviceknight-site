@@ -9,7 +9,9 @@ export function validateRegister(b){
   if(!validEmail(b.email)) throw new BadInput("valid email required");
   const home = typeof b.home==="string" ? b.home.trim() : "";
   if(!home || home.length>LIMITS.home) throw new BadInput("home name required");
-  return { email: b.email.trim().toLowerCase(), home };
+  // Password is validated/hashed in password.mjs; never trimmed (spaces
+  // can be part of a passphrase) and never stored in plain text.
+  return { email: b.email.trim().toLowerCase(), home, password: b.password };
 }
 export function sanitizeDevice(d){
   if(!d || typeof d!=="object" || Array.isArray(d)) throw new BadInput("invalid device record");
@@ -40,6 +42,8 @@ export function publicRecord(rec, analyze, summarize){
   const devices = analyze((rec.devices||[]).map(d=>{ try{return sanitizeDevice(d)}catch{return{}} }));
   return { code: rec.code, home: rec.home, created: rec.created, updated: rec.updated||null,
     verified: rec.verified === true,
+    // Boolean only — password hash/salt/params are never public/exported.
+    hasPassword: Boolean(rec.passwordHash && rec.passwordSalt),
     pendingVerification: Boolean(rec.verificationRequired && !rec.verified),
     scanRequested: Boolean(rec.scanRequested), devices, sentry: summarize(devices),
     updateRequests: (rec.updateRequests||[]).slice(-50) };
