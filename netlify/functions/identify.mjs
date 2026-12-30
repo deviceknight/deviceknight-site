@@ -41,7 +41,25 @@ const PATTERNS = [
   [/amplifi|afi-[a-z]/i, "AmpliFi (Ubiquiti)", "Router / network gear"],
   [/yealink|sip-t\d/i, "Yealink", "Desk phone"],
   [/dsldevice|at&t gateway|arris bgw|pace 5268|nvg\d|^attlocal(\.net)?$/i, "AT&T gateway", "Router / network gear"],
+  // TV maker beats the streaming platform it runs: a TCL Roku TV is a
+  // TCL TV, not a Roku box.
+  [/\btcl\b/i, "TCL", "TV / streaming"],
   [/roku/i, "Roku", "TV / streaming"],
+  // Router/mesh makers whose name alone settles the type. ASUS needs a
+  // router cue (ASUS also makes laptops); Netgear Orbi is mesh first.
+  [/\brog[- ]?ax\d|\brt-(?:ax|ac|be)\d|\basus(?:tek)?\b[^]*\b(?:router|rog)\b/i, "ASUS", "Router / network gear"],
+  [/\borbi\b/i, "Netgear", "Mesh Wi-Fi node"],
+  [/\bnetgear\b/i, "Netgear", "Router / network gear"],
+  [/\beero\b/i, "eero", "Mesh Wi-Fi node"],
+  [/\bmeta quest\b|\bquest[- ]?[23]\b|\boculus\b/i, "Meta", "Gaming / console"],
+  // Smart-home brands before the generic thermostat rule below, so an
+  // ecobee thermostat is never claimed by Google/Nest.
+  [/\becobee\b/i, "ecobee", "Smart home / IoT"],
+  [/\blutron\b|\bcaseta\b/i, "Lutron", "Smart home / IoT"],
+  [/\bkasa\b/i, "TP-Link", "Smart home / IoT"],
+  // android-<id> hostnames are phones/tablets; maker stays unknown
+  // (null) unless the vendor string names one.
+  [/\bandroid(?![- ]?tv\b)(?:[-_ ]|$)/i, null, "Phone / tablet / wearable"],
   [/tizen|samsung.*tv|tv.*samsung/i, "Samsung", "TV / streaming"],
   [/laserjet|officejet|deskjet|envy|hp[0-9a-f]{6}/i, "HP", "Printer"],
   [/ecotank|epson/i, "Epson", "Printer"],
@@ -49,7 +67,10 @@ const PATTERNS = [
   [/brother (mfc|hl|dcp)/i, "Brother", "Printer"],
   [/chromecast/i, "Google", "TV / streaming"],
   [/nest (cam|camera|doorbell)/i, "Google", "Camera / doorbell"],
-  [/google home|nest|thermostat/i, "Google", "Smart home / IoT"],
+  [/google home|\bnest\b/i, "Google", "Smart home / IoT"],
+  // A thermostat alone names no maker (ecobee/Honeywell/Nest all make
+  // them); type only, vendor fallback below can still name the maker.
+  [/thermostat/i, null, "Smart home / IoT"],
   [/fire[ -]?tv/i, "Amazon", "TV / streaming"],
   [/echo|alexa/i, "Amazon", "Smart home / IoT"],
   [/apple[ -]?tv/i, "Apple", "TV / streaming"],
@@ -77,20 +98,31 @@ const PATTERNS = [
   [/gateway|router/i, null, "Router / network gear"],
 ];
 const ouiOf = (mac) => String(mac || "").replace(/[^0-9a-f]/gi, "").toUpperCase().slice(0, 6);
+// Vendor string from the scanner OUI map counts as manufacturer,
+// normalized to the brand people recognize (ASUSTek -> ASUS).
+function vendorMaker(rec) {
+  if (!rec.vendor || /private|randomized/i.test(rec.vendor)) return undefined;
+  const v = String(rec.vendor).replace(/\/Amazon$/, "").trim();
+  if (/^asustek$/i.test(v)) return "ASUS";
+  return v || undefined;
+}
 // Returns {manufacturer?, type?} inferred, or {} when truly unknown.
 export function inferIdentity(rec) {
   const text = [rec.hostname, rec.friendly_name, rec.name, rec.vendor,
     rec.manufacturer, rec.model].filter(Boolean).join(" ")
     .replace(/\.attlocal\.net\b/gi, ""); // DNS suffix on EVERY device, not a maker
   for (const [re, maker, type] of PATTERNS) {
-    if (re.test(text)) return { manufacturer: maker || undefined, type };
+    if (re.test(text)) {
+      // A type-only pattern (generic gateway/router/printer/thermostat,
+      // android- hostname) must not block the vendor/OUI maker: an
+      // "XB8 Gateway" from Technicolor is a Technicolor router.
+      return { manufacturer: maker || OUI[ouiOf(rec.mac)]?.[0] || vendorMaker(rec), type };
+    }
   }
   const hit = OUI[ouiOf(rec.mac)];
   if (hit) return { manufacturer: hit[0], type: hit[1] };
-  // Vendor string from scanner OUI map counts as manufacturer.
-  if (rec.vendor && !/private|randomized/i.test(rec.vendor)) {
-    return { manufacturer: String(rec.vendor).replace(/\/Amazon$/, "") };
-  }
+  const vendor = vendorMaker(rec);
+  if (vendor) return { manufacturer: vendor };
   return {};
 }
 // Fill blanks in-place on a copy; reported values win. A device we can
