@@ -42,6 +42,7 @@
 const $=id=>document.getElementById(id);
 const api=async(body)=>fetch('/.netlify/functions/api',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-deviceknight':'1'},body:JSON.stringify(body)});
 let downloadName='';let lastDevices=[];let selectedKey='';let lastScanAt='';let fwResults={};let guidanceQueued=new Set();let scrolledUpdates=false;
+let detailSig='';let confirmOpenKey='';let confirmFwValue=null;
 function show(d){$('register').style.display='none';$('dash').style.display='block';
  if(d&&d.home)$('title').textContent=d.home+' dashboard';
  if(d&&d.code)$('code').textContent=d.code;
@@ -235,13 +236,15 @@ const PROBE_LABELS={'ssdp':'device description','mdns':'network advertisement','
 function firmwareFoundBy(x){const src=x.firmware_source||x.firmwareSource;
  if(!(x.firmware||x.firmwareVersion))return'Not reported by this device';
  return PROBE_LABELS[src]||'scan';}
-function openDevice(x){selectedKey=deviceKey(x);renderDetail(x);
+function deviceSig(x){return JSON.stringify([x.status,x.findings||[],x.manualConfirmation||null,x.manualConfirmationExpired||null,x.firmware||x.firmwareVersion||'',x.model||'',x.manufacturer||x.vendor||'']);}
+function shouldRerenderDetail(prevSig,nextSig,confirmOpen){return !confirmOpen&&prevSig!==nextSig;}
+function openDevice(x){const k=deviceKey(x);if(k!==selectedKey){confirmOpenKey='';confirmFwValue=null;}selectedKey=k;renderDetail(x);
  $('deviceDetail').scrollIntoView({behavior:'smooth',block:'start'});}
-function closeDevice(){selectedKey='';$('deviceDetail').style.display='none';$('deviceDetail').replaceChildren();}
+function closeDevice(){selectedKey='';detailSig='';confirmOpenKey='';confirmFwValue=null;$('deviceDetail').style.display='none';$('deviceDetail').replaceChildren();}
 function refreshDetail(){if(!selectedKey)return;
  const x=lastDevices.find(d=>deviceKey(d)===selectedKey);
- if(x)renderDetail(x);}
-function renderDetail(x){
+ if(x&&shouldRerenderDetail(detailSig,deviceSig(x),confirmOpenKey===selectedKey))renderDetail(x);}
+function renderDetail(x){detailSig=deviceSig(x);
  const box=$('deviceDetail');box.style.display='block';box.replaceChildren();
  const name=friendlyName(x);
  const st=x.status==='red'?['red','At risk']:x.status==='orange'?['orange','Review']:['green','Good'];
@@ -291,17 +294,23 @@ function renderDetail(x){
   fw.append(undoBtn);
  }else{
   const confirmBtn=el('button','secondary',"I checked — it's up to date");
-  const confirmBox=el('div');confirmBox.style.display='none';
+  const confirmBox=el('div');
+  const confirmOpen=confirmOpenKey===selectedKey;
+  confirmBox.style.display=confirmOpen?'block':'none';
+  confirmBtn.style.display=confirmOpen?'none':'';
   confirmBox.append(el('p','','You checked this device yourself and it\'s up to date?'));
   const fwInput=document.createElement('input');fwInput.placeholder='Firmware version (optional)';
-  fwInput.value=reported||'';fwInput.maxLength=80;confirmBox.append(fwInput);
+  fwInput.value=confirmFwValue!==null?confirmFwValue:(reported||'');fwInput.maxLength=80;
+  fwInput.addEventListener('input',()=>{confirmFwValue=fwInput.value;});
+  confirmBox.append(fwInput);
   const yesBtn=el('button','','Confirm');const noBtn=el('button','secondary','Cancel');
-  noBtn.addEventListener('click',()=>{confirmBox.style.display='none';confirmBtn.style.display='';});
+  noBtn.addEventListener('click',()=>{confirmOpenKey='';confirmFwValue=null;confirmBox.style.display='none';confirmBtn.style.display='';});
   yesBtn.addEventListener('click',async()=>{yesBtn.disabled=true;yesBtn.textContent='Saving…';
    let r=await api({action:'manual-confirm',device:name,mac:x.mac||'',firmware:fwInput.value.trim()});
-   if(r.ok)poll();else{yesBtn.disabled=false;yesBtn.textContent='Try again';}});
+   if(r.ok){confirmOpenKey='';confirmFwValue=null;detailSig='';poll();}else{yesBtn.disabled=false;yesBtn.textContent='Try again';}});
   confirmBox.append(yesBtn,noBtn);
-  confirmBtn.addEventListener('click',()=>{confirmBtn.style.display='none';confirmBox.style.display='block';});
+  confirmBtn.addEventListener('click',()=>{confirmOpenKey=selectedKey;confirmBtn.style.display='none';confirmBox.style.display='block';
+   confirmBox.scrollIntoView({behavior:'smooth',block:'nearest'});});
   fw.append(confirmBtn,confirmBox);
  }
  box.append(fw);}
