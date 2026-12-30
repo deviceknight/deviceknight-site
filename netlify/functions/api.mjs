@@ -14,6 +14,7 @@ import { validateSentinelReport, normalizeSentinelReport, SENTINEL_REPORT_MAX_BY
 import { assessFirmware } from "./firmware.mjs";
 import { diffDevices, appendEvents, proofReport, SCAN_HISTORY_CAP, deviceIdentity } from "./changes.mjs";
 import { makeConfirmation, applyConfirmations, pruneConfirmations, pcConfirmationState, CONFIRM_CAP } from "./confirmations.mjs";
+import { planOf, defaultPlan, hasPaidFeatures, stripDeviceForFree, attentionCounts, UPGRADE_COPY } from "./plan.mjs";
 
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), {
@@ -76,6 +77,11 @@ export function mergePcIdentity(devices, latest) {
       operatingSystem: id.operatingSystem || undefined };
   });
 }
+// Plan gating is server-enforced here: a free account's response is
+// stripped of status/findings/firmware/PC detail/alerts/proof before
+// it leaves the server (never fake-blurred client-side). Free keeps
+// the full device list, attention-count teases, scan, export, delete.
+// Pilot/paid get everything. See plan.mjs for the launch flip.
 const pub = (rec) => {
   const raw = publicRecord(rec, analyzeDevices, summarize);
   const devices = applyConfirmations(mergePcIdentity(raw.devices, sentinelLatest(rec)), rec.manualConfirmations);
@@ -83,8 +89,12 @@ const pub = (rec) => {
   const latest = sentinelLatest(rec);
   const pcConf = rec.pcConfirmations?.["DK-WIN-UPDATE"];
   const pcState = latest ? pcConfirmationState(pcConf, latest) : { active: false };
-  return {
+  const plan = planOf(rec);
+  const full = {
     ...base,
+    plan,
+    features: { paid: plan !== "free" },
+    attention: attentionCounts(devices, latest, rec.changeEvents),
     sentinelLatest: latest ? { ...latest,
       pcConfirmation: pcState.active ? { at: pcConf.at, source: "owner" } : null } : latest,
     sentinelReportCount: sentinelHistory(rec).length,
@@ -92,7 +102,20 @@ const pub = (rec) => {
     proof: proofReport(rec, base.devices),
     emailAlerts: smtpConfigured(),
   };
+  if (plan !== "free") return full;
+  return {
+    ...full,
+    devices: devices.map(stripDeviceForFree),
+    sentry: { total: devices.length, needingAttention: full.attention.needingAttention },
+    sentinelLatest: null,
+    changeEvents: [],
+    proof: null,
+    updateRequests: [],
+    upgrade: UPGRADE_COPY,
+  };
 };
+const planRequired = () => json(
+  { error: "Knight plan required", plan: "free", upgrade: UPGRADE_COPY }, 403);
 const downloadName = (uploadToken) => `DeviceKnight-${uploadToken}.exe`;
 
 // Shared PC-check store: duplicate scanId + identical summary is
@@ -233,6 +256,7 @@ export function createHandler(store, env = process.env) {
         let queryAction = null;
         try { queryAction = new URL(req.url).searchParams.get("action"); } catch { /* ignore */ }
         if (queryAction === "sentinel-latest") {
+          if (!hasPaidFeatures(rec)) return planRequired();
           return json({ ok: true, report: sentinelLatest(rec), count: sentinelHistory(rec).length });
         }
         // DK-207: refresh returns the existing pairing, never rotates it.
@@ -284,7 +308,12 @@ export function createHandler(store, env = process.env) {
           if (requireVerification) await requestLogin(store, email, env);
           return json({ ok: true, pendingVerification: true }, 201);
         }
-        const slot = await claimFoundingSlot(store, env);
+        // Pilot default: Founding cap applies. Once DEFAULT_PLAN=free
+        // (launch), registration is open and accounts start free.
+        const newPlan = defaultPlan(env);
+        const slot = newPlan === "pilot"
+          ? await claimFoundingSlot(store, env)
+          : { ok: true, release: async () => {} };
         if (!slot.ok) return json({ ok: false, pilotFull: true, error: "pilot full" }, 403);
         let code = null;
         for (let attempt = 0; attempt < 10 && !code; attempt++) {
@@ -293,7 +322,7 @@ export function createHandler(store, env = process.env) {
         }
         if (!code) throw new Error("could not allocate household code");
         const rec = {
-          code, email, home, created: new Date().toISOString(),
+          code, email, home, plan: newPlan, created: new Date().toISOString(),
           devices: [], scanRequested: true, updateRequests: [],
           verified: false, verificationRequired: requireVerification,
           ...(await hashPassword(password)),
@@ -414,7 +443,7 @@ export function createHandler(store, env = process.env) {
         // New-device email alert only when SMTP is configured; until
         // then alerts are dashboard-only (documented, never faked).
         const newOnes = freshEvents.filter((e) => e.type === "new-device");
-        if (newOnes.length && smtpConfigured(env) && rec.email) {
+        if (newOnes.length && hasPaidFeatures(rec) && smtpConfigured(env) && rec.email) {
           try {
             await sendMail({
               user: env.ZOHO_SMTP_USER, pass: env.ZOHO_SMTP_PASS,
@@ -466,6 +495,7 @@ export function createHandler(store, env = process.env) {
       }
 
       if (action === "sentinel-report") {
+        if (!hasPaidFeatures(rec)) return planRequired();
         // Legacy session-bound + CSRF paste path (compat only; the
         // customer UI no longer offers it). Accepts both the cloud
         // summary (Report.schema.json) and the Sentinel CLI's local
@@ -507,6 +537,7 @@ export function createHandler(store, env = process.env) {
         return json(pub(rec));
       }
       if (action === "update-request") {
+        if (!hasPaidFeatures(rec)) return planRequired();
         const raw = cleanStr(body.device, 120);
         const confirmedNames = new Set(applyConfirmations(
           analyzeDevices(Array.isArray(rec.devices) ? rec.devices : []), rec.manualConfirmations)
@@ -526,6 +557,7 @@ export function createHandler(store, env = process.env) {
         return json({ ok: true, request });
       }
       if (action === "firmware-check") {
+        if (!hasPaidFeatures(rec)) return planRequired();
         // Click-into-device firmware check. The device is matched
         // against this home's own scanned inventory (by MAC first,
         // then name) so the verdict uses scanned facts, not whatever
@@ -569,6 +601,7 @@ export function createHandler(store, env = process.env) {
         return json({ ok: true, ...result, queued: record.status === "guidance-queued", deduped });
       }
       if (action === "manual-confirm" || action === "manual-confirm-undo") {
+        if (action === "manual-confirm" && !hasPaidFeatures(rec)) return planRequired();
         // Owner checked the device themselves (Rory Dec 30). Stored
         // keyed by device identity, separate from inventory, so it
         // survives rescans; expiry/invalidation in confirmations.mjs.
@@ -603,6 +636,7 @@ export function createHandler(store, env = process.env) {
         return json({ ok: true, confirmation: { at: conf.at, firmware: conf.firmware || null, source: "owner" } });
       }
       if (action === "pc-confirm" || action === "pc-confirm-undo") {
+        if (action === "pc-confirm" && !hasPaidFeatures(rec)) return planRequired();
         // Same owner confirmation for the Windows Update PC finding.
         await rateLimit(store, `pc-confirm:${sessionCode}`, 60);
         if (action === "pc-confirm-undo") {
@@ -625,6 +659,7 @@ export function createHandler(store, env = process.env) {
         return json({ ok: true, confirmation: { at: conf.at, source: "owner" } });
       }
       if (action === "event-ack") {
+        if (!hasPaidFeatures(rec)) return planRequired();
         await rateLimit(store, `event-ack:${sessionCode}`, 60);
         const id = cleanStr(body.id, 40) || "";
         let found = false;

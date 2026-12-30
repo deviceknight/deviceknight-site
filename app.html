@@ -36,19 +36,23 @@
 <div id="proofBox" style="display:none"><h2>Your last 30 days</h2><div id="proofList"></div><p class="small">Counts of what DeviceKnight actually observed. Nothing here claims an update was applied — only a new scan can confirm a new version.</p></div>
 <details id="moreOptions"><summary>More options</summary>
 <button class="secondary" id="pollBtn">I've run it — check again</button>
-<h3>Weekly automatic scan</h3><p class="small">DeviceKnight scans automatically once a week (Sunday around 3am, or when this computer is next on) and flags new devices here. It only runs while you are signed in to Windows. To stop it: open Task Scheduler, delete “DeviceKnight Weekly Scan”, delete the two desktop shortcuts, then delete the DeviceKnight folder in your user AppData Local folder. Your dashboard and history stay until you delete your account below.</p>
+<h3>Weekly automatic scan</h3><p class="small">DeviceKnight scans automatically once a week (Sunday around 3am, or when this computer is next on). Knight and pilot accounts get new-device alerts here; free accounts see the updated device list. It only runs while you are signed in to Windows. To stop it: open Task Scheduler, delete “DeviceKnight Weekly Scan”, delete the two desktop shortcuts, then delete the DeviceKnight folder in your user AppData Local folder. Your dashboard and history stay until you delete your account below.</p>
 <p class="small">Support reference: <span id="code"></span></p><button class="secondary" id="exportBtn">Export my data</button><button class="secondary" id="logoutBtn">Sign out</button><button class="secondary" id="deleteBtn">Delete my account and inventory</button><p class="small" id="dashMsg"></p></details></section>
 </main><script>
 const $=id=>document.getElementById(id);
 const api=async(body)=>fetch('/.netlify/functions/api',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-deviceknight':'1'},body:JSON.stringify(body)});
 let downloadName='';let lastDevices=[];let selectedKey='';let lastScanAt='';let fwResults={};let guidanceQueued=new Set();let scrolledUpdates=false;
 let detailSig='';let confirmOpenKey='';let confirmFwValue=null;let pollSeq=0;let pollTimer=null;
+let plan='pilot';let attention={needingAttention:0,pcWorthALook:null,changes:0};
+const isFree=()=>plan==='free';
+const UPGRADE='Knight plan — coming at launch. Founding 50 included free during pilot.';
+function notePlan(d){if(d&&d.plan)plan=d.plan;if(d&&d.attention)attention=d.attention;}
 function show(d){$('register').style.display='none';$('dash').style.display='block';
  if(d&&d.home)$('title').textContent=d.home+' dashboard';
  if(d&&d.code)$('code').textContent=d.code;
  if(d&&d.downloadName){downloadName=d.downloadName;$('download').download=downloadName;}
  if(d)$('setPwBox').style.display=d.hasPassword?'none':'block';
- if(d){renderPc(d.sentinelLatest||null);renderChanges(d.changeEvents||[]);renderProof(d.proof||null);}
+ if(d){notePlan(d);renderPc(d.sentinelLatest||null);renderChanges(d.changeEvents||[]);renderProof(d.proof||null);}
  poll();if(!pollTimer)pollTimer=setInterval(poll,5000);}
 async function reg(){$('error').textContent='';
  if(!$('email').value.includes('@')||!$('home').value.trim()){$('error').textContent='Please enter your email and a name for your home.';return}
@@ -81,22 +85,28 @@ function render(list){lastDevices=list;
  const counts={green:0,orange:0,red:0};
  list.forEach(x=>counts[x.status in counts?x.status:'green']++);
  const sum=$('summary');sum.replaceChildren();
- [['Devices',list.length,''],['Good',counts.green,'#6ee7a8'],['Review',counts.orange,'#fdba74'],['At risk',counts.red,'#fca5a5']]
+ const tiles=isFree()?[['Devices',list.length,''],['Need attention',attention.needingAttention||0,'#fdba74']]
+  :[['Devices',list.length,''],['Good',counts.green,'#6ee7a8'],['Review',counts.orange,'#fdba74'],['At risk',counts.red,'#fca5a5']];
+ tiles
  .forEach(([label,n,color])=>{let d=el('div','sum');let b=el('b','',String(n));if(color)b.style.color=color;d.append(b,document.createTextNode(label));sum.append(d);});
  const wrap=$('devices');wrap.replaceChildren();
  list.forEach(x=>{
-  const st=x.status==='red'?['red','At risk']:x.status==='orange'?['orange','Review']:['green','Good'];
+  const st=isFree()?['gray','Knight']:x.status==='red'?['red','At risk']:x.status==='orange'?['orange','Review']:['green','Good'];
   const name=friendlyName(x);
   const row=el('div','device'+(st[0]!=='green'&&location.hash==='#updates'?' attention':''));row.append(el('span','bar '+st[0]));
   const main=el('div');main.append(el('b','',name),document.createElement('br'),
     el('span','small',deviceSubtitle(x)+(confirmedLine(x)?' · '+confirmedLine(x):'')));
   row.append(main,el('span','pill '+st[0],st[1]),el('span','chev','›'));
-  if(st[0]!=='green'){const queued=guidanceQueued.has(name);const btn=el('button','upd',queued?'Guidance queued ✓':'Update guidance');btn.disabled=queued;
+  if(!isFree()&&st[0]!=='green'){const queued=guidanceQueued.has(name);const btn=el('button','upd',queued?'Guidance queued ✓':'Update guidance');btn.disabled=queued;
     btn.addEventListener('click',ev=>{ev.stopPropagation();reqUpdate(btn,name);});row.append(btn);}
-  row.title='Tap to see this device and check its firmware';
+  row.title=isFree()?'Tap to see this device':'Tap to see this device and check its firmware';
   row.addEventListener('click',()=>openDevice(x));
   wrap.append(row);});renderUpdates(list);}
-function renderUpdates(list){const need=list.filter(x=>x.status==='orange'||x.status==='red');const box=$('updatesBox');if(!need.length){if(location.hash==='#updates'&&list.length){box.style.display='block';$('updatesMsg').textContent='All clear — no devices need attention right now.';$('updatesAllBtn').style.display='none';}else box.style.display='none';return}box.style.display='block';$('updatesMsg').textContent=need.length+' device(s) need attention. One tap requests update guidance for all of them.';const btn=$('updatesAllBtn');btn.style.display='block';const pending=need.filter(x=>!guidanceQueued.has(friendlyName(x)));btn.disabled=!pending.length;btn.textContent=pending.length?'Request update guidance for all ('+pending.length+')':'Guidance queued for all ✓';if(location.hash==='#updates'&&!scrolledUpdates){scrolledUpdates=true;box.scrollIntoView({behavior:'smooth',block:'start'});}}
+function renderUpdates(list){if(isFree()){const box=$('updatesBox');const n=attention.needingAttention||0;
+ if(!list.length){box.style.display='none';return}box.style.display='block';
+ $('updatesMsg').textContent=n?n+' device(s) need attention — Knight shows what and fixes it. '+UPGRADE:'Your scan is complete. Knight adds per-device status, fixes, PC check detail, alerts, and proof. '+UPGRADE;
+ $('updatesAllBtn').style.display='none';return}
+ const need=list.filter(x=>x.status==='orange'||x.status==='red');const box=$('updatesBox');if(!need.length){if(location.hash==='#updates'&&list.length){box.style.display='block';$('updatesMsg').textContent='All clear — no devices need attention right now.';$('updatesAllBtn').style.display='none';}else box.style.display='none';return}box.style.display='block';$('updatesMsg').textContent=need.length+' device(s) need attention. One tap requests update guidance for all of them.';const btn=$('updatesAllBtn');btn.style.display='block';const pending=need.filter(x=>!guidanceQueued.has(friendlyName(x)));btn.disabled=!pending.length;btn.textContent=pending.length?'Request update guidance for all ('+pending.length+')':'Guidance queued for all ✓';if(location.hash==='#updates'&&!scrolledUpdates){scrolledUpdates=true;box.scrollIntoView({behavior:'smooth',block:'start'});}}
 async function guidanceAll(){const need=lastDevices.filter(x=>(x.status==='orange'||x.status==='red')&&!guidanceQueued.has(friendlyName(x)));const btn=$('updatesAllBtn');btn.disabled=true;btn.textContent='Requesting guidance…';let ok=0;for(const x of need){const name=friendlyName(x);let r=await api({action:'update-request',device:name});if(r.ok){guidanceQueued.add(name);ok++;}}$('updatesMsg').textContent=ok?'Update guidance queued for '+ok+' device(s). We will send plain-English steps for each maker\'s own app or settings. Nothing was updated automatically.':'That did not go through. Please try again.';renderUpdates(lastDevices);}
 async function poll(){const seq=++pollSeq;let r=await fetch('/.netlify/functions/api',{credentials:'same-origin'});if(seq!==pollSeq)return;
  if(r.status===401){$('dash').style.display='none';$('register').style.display='block';return}
@@ -107,7 +117,7 @@ async function poll(){const seq=++pollSeq;let r=await fetch('/.netlify/functions
  $('setPwBox').style.display=d.hasPassword?'none':'block';
  let list=d.devices||[];
  $('status').textContent=list.length?list.length+' device(s) found. Last scan: '+(d.updated?new Date(d.updated).toLocaleString():''):'Waiting for your first scan…';
- lastScanAt=d.updated||'';render(list);renderPc(d.sentinelLatest||null);renderChanges(d.changeEvents||[]);renderProof(d.proof||null);refreshDetail();}
+ lastScanAt=d.updated||'';notePlan(d);render(list);renderPc(d.sentinelLatest||null);renderChanges(d.changeEvents||[]);renderProof(d.proof||null);refreshDetail();}
 
 const PC_CHECKS={
 'DK-DEF-AV':['Antivirus protection','fix','Open Windows Security → Virus & threat protection and turn protection on.','Antivirus is on.'],
@@ -144,6 +154,10 @@ function pcMetricLine(code,report){const m=PC_METRIC_TEXT[code];if(!m||!report.m
  return line;}
 function renderPc(report){
  const wrap=$('pcLatest');if(!wrap)return;
+ if(isFree()){lastPcSig='free';wrap.replaceChildren(el('p','small',
+  attention.pcWorthALook===null||attention.pcWorthALook===undefined
+   ?'PC scanning detail is part of Knight. Your free scan still lists every device it finds. '+UPGRADE
+   :attention.pcWorthALook+' thing(s) worth a look on this computer — Knight shows what and how to fix it. '+UPGRADE));return}
  if(!report){lastPcSig='';wrap.replaceChildren(el('p','small','No PC check yet. Click “Scan My Home with DeviceKnight” on your desktop — the PC check runs automatically with the home scan.'));return}
  const sig=pcSig(report);if(sig===lastPcSig)return;lastPcSig=sig;
  wrap.replaceChildren();
@@ -182,6 +196,9 @@ function dayName(iso){try{return new Date(iso).toLocaleDateString(undefined,{wee
 let lastChangesKey='';
 function renderChanges(events){
  const box=$('changesBox');const list=$('changesList');if(!box||!list)return;
+ if(isFree()){if(!attention.changes){box.style.display='none';return}
+  box.style.display='block';box.style.borderColor='#2a3a5c';list.replaceChildren(
+  el('p','small',attention.changes+' change(s) spotted since your earlier scans — new-device alerts and history are part of Knight. '+UPGRADE));return}
  const key=JSON.stringify(events.map(e=>[e.id,e.acknowledged]));
  if(key===lastChangesKey)return;lastChangesKey=key;
  const fresh=events.filter(e=>e.type==='new-device'&&!e.acknowledged);
@@ -213,6 +230,8 @@ function renderChanges(events){
   list.append(row);});}
 function renderProof(proof){
  const box=$('proofBox');const list=$('proofList');if(!box||!list)return;
+ if(isFree()){box.style.display='block';list.replaceChildren(
+  el('p','small','Your monthly proof report — scans, changes, and risks over time — is part of Knight. '+UPGRADE));return}
  if(!proof||!proof.scans){box.style.display='none';return}
  box.style.display='block';list.replaceChildren();
  const rows=[['Scans run',proof.scans],['Devices on your network now',proof.devicesNow],
@@ -248,6 +267,19 @@ function refreshDetail(){if(!selectedKey)return;
 function renderDetail(x){detailSig=deviceSig(x);
  const box=$('deviceDetail');box.style.display='block';box.replaceChildren();
  const name=friendlyName(x);
+ if(isFree()){
+  const back=el('button','secondary','‹ Back to all devices');
+  back.addEventListener('click',closeDevice);box.append(back);
+  const head=el('div','device');head.append(el('span','bar gray'));
+  const hm=el('div');hm.append(el('h2','',name),el('span','small',whatIsIt(x)));
+  head.append(hm,el('span','pill gray','Knight'));box.append(head);
+  box.append(kv('Manufacturer',x.manufacturer||x.vendor),kv('Model',x.model),
+   kv('IP address',x.ip||x.address),kv('MAC address',x.mac),
+   kv('Last seen',x.last_seen?new Date(x.last_seen).toLocaleString():(lastScanAt?new Date(lastScanAt).toLocaleString()+' (last scan)':'')));
+  const fw=el('div','fwbox');fw.append(el('h3','','Status & firmware — Knight'),
+   el('p','','Knight shows whether this device is protected and up to date, what needs fixing, and plain-English update guidance. '+UPGRADE));
+  box.append(fw);return;
+ }
  const st=x.status==='red'?['red','At risk']:x.status==='orange'?['orange','Review']:['green','Good'];
  const back=el('button','secondary','‹ Back to all devices');
  back.addEventListener('click',closeDevice);box.append(back);
