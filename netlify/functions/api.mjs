@@ -45,9 +45,40 @@ function sentinelHistory(rec) {
   return out;
 }
 const sentinelLatest = (rec) => sentinelHistory(rec).at(-1) || null;
+// QA pass 2: merge local-PC identity (from PC check) into the matching
+// computer device so its detail shows real maker/model/MAC/OS instead
+// of "Not reported". SMB-orange softens to informational when the PC
+// check shows the private-network firewall on (honest context, still
+// listed). Owner confirmation also clears orange (confirmations.mjs).
+export function mergePcIdentity(devices, latest) {
+  const id = latest?.identity;
+  if (!id) return devices;
+  const norm = (m) => String(m || "").replace(/[^0-9a-f]/gi, "").toLowerCase();
+  let idx = devices.findIndex((d) => id.mac && norm(d.mac) === norm(id.mac));
+  if (idx < 0 && id.ip) idx = devices.findIndex((d) => (d.ip || d.address) === id.ip &&
+    /computer|windows/i.test(`${d.type || ""} ${d.friendly_name || d.name || ""}`));
+  if (idx < 0) idx = devices.findIndex((d) => /computer|windows desktop/i.test(`${d.type || ""} ${d.friendly_name || d.name || ""}`));
+  if (idx < 0) return devices;
+  const fwPrivateOn = latest.checks?.["DK-FW-PRIVATE"] === "observed";
+  return devices.map((d, i) => {
+    if (i !== idx) return d;
+    let findings = d.findings || [];
+    if (fwPrivateOn) findings = findings.map((f) => f.code === "open-port-445" || /SMB file sharing/.test(f.reason || "")
+      ? { ...f, severity: "green", reason: "SMB file sharing is open, and this computer's private-network firewall is on. Normal between your own computers.",
+          action: "Keep this computer updated and password-protected; never expose SMB to the internet." } : f);
+    const status = findings.some((f) => f.severity === "red") ? "red"
+      : findings.some((f) => f.severity === "orange") ? "orange" : "green";
+    return { ...d, findings, status,
+      manufacturer: d.manufacturer || d.vendor || id.manufacturer || undefined,
+      model: d.model || id.model || undefined,
+      serial: d.serial || d.serialNumber || id.serial || undefined,
+      mac: d.mac || id.mac || undefined,
+      operatingSystem: id.operatingSystem || undefined };
+  });
+}
 const pub = (rec) => {
   const raw = publicRecord(rec, analyzeDevices, summarize);
-  const devices = applyConfirmations(raw.devices, rec.manualConfirmations);
+  const devices = applyConfirmations(mergePcIdentity(raw.devices, sentinelLatest(rec)), rec.manualConfirmations);
   const base = { ...raw, devices, sentry: summarize(devices) };
   const latest = sentinelLatest(rec);
   const pcConf = rec.pcConfirmations?.["DK-WIN-UPDATE"];

@@ -158,6 +158,15 @@ export function deviceText(d) {
 export function assessFirmware(device) {
   const reported = String(device?.firmware || device?.firmwareVersion || "").trim() || null;
   const text = deviceText(device);
+  if (/computer|windows|macbook|imac|linux/i.test(text) || device?.operatingSystem) {
+    return { reported, maker: device?.manufacturer || null, family: "Computer",
+      latestKnown: null, supportUrl: "https://support.microsoft.com/en-us/windows/get-the-latest-windows-update-7d8f2551-71df-4503-8c6f-0f28b0a6d2c5",
+      howTo: "Settings → Windows Update → Check for updates. Install what is offered, then restart if asked.",
+      note: "Computers update through their operating system, not device firmware.",
+      checkedDate: FIRMWARE_CHECKED_DATE, verdict: "cant-tell", headline: "Check Windows Update",
+      detail: (device?.operatingSystem ? `Operating system: ${device.operatingSystem}. ` : "") +
+        "This computer updates through Windows Update, not firmware. The PC check tracks how recent its Windows updates are; confirm above once you have checked." };
+  }
   const entry = FIRMWARE_CATALOG.find((e) => e.match(text, reported)) || null;
 
   const base = {
