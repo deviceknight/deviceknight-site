@@ -81,6 +81,8 @@ export const SENTINEL_CHECK_LABELS = {
 
 const REPORT_FIELDS_V1 = ["schemaVersion", "scanId", "agentVersion", "scannedAtUtc", "coverage", "checks"];
 const REPORT_FIELDS_V2 = [...REPORT_FIELDS_V1, "metrics"];
+// v2 optional local-PC identity (QA pass 2): owner device only, bounded.
+export const PC_IDENTITY_KEYS = ["manufacturer","model","serial","mac","ip","operatingSystem"];
 const SCAN_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const AGENT_VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+)?$/;
 const UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,7})?Z$/;
@@ -119,6 +121,25 @@ function validateMetrics(input) {
   return metrics;
 }
 
+export function validatePcIdentity(input) {
+  if (input === undefined || input === null) return null;
+  if (!isPlainObject(input)) bad("invalid pc identity");
+  const keys = Object.keys(input);
+  if (keys.some((k) => !PC_IDENTITY_KEYS.includes(k))) bad("invalid pc identity");
+  const out = {};
+  for (const k of PC_IDENTITY_KEYS) {
+    const v = input[k];
+    if (v === undefined || v === null || v === "") { out[k] = null; continue; }
+    if (typeof v !== "string" || v.length > 80 || /[\u0000-\u001f\u007f]/.test(v)) bad("invalid pc identity value");
+    out[k] = v.trim() || null;
+  }
+  if (out.mac && !/^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(out.mac)) bad("invalid pc mac");
+  if (out.ip && !/^(\d{1,3}\.){3}\d{1,3}$/.test(out.ip)) bad("invalid pc ip");
+  // Placeholder serials from OEMs are not identity.
+  if (out.serial && /^(to be filled.*|default string|none|n\/a|0+)$/i.test(out.serial)) out.serial = null;
+  return out;
+}
+
 // Validate + sanitize a Sentinel summary. Returns a fresh summary-only
 // object in canonical field/code order; throws BadInput (400) on any
 // schema violation. `enforceWindow:false` is for re-reading stored
@@ -129,7 +150,8 @@ export function validateSentinelReport(input, { now = Date.now(), enforceWindow 
   const fields = input.schemaVersion === 2 ? REPORT_FIELDS_V2 : REPORT_FIELDS_V1;
   const codes = input.schemaVersion === 2 ? SENTINEL_V2_CHECK_CODES : SENTINEL_CHECK_CODES;
   const keys = Object.keys(input);
-  if (keys.length !== fields.length || !fields.every((f) => f in input)) {
+  const allowed = input.schemaVersion === 2 ? [...fields, "identity"] : fields;
+  if (!fields.every((f) => f in input) || keys.some((k) => !allowed.includes(k))) {
     bad("invalid sentinel report fields");
   }
   if (typeof input.scanId !== "string" || !SCAN_ID_RE.test(input.scanId)) bad("invalid sentinel scan id");
@@ -171,7 +193,11 @@ export function validateSentinelReport(input, { now = Date.now(), enforceWindow 
     coverage,
     checks,
   };
-  if (input.schemaVersion === 2) out.metrics = validateMetrics(input.metrics);
+  if (input.schemaVersion === 2) {
+    out.metrics = validateMetrics(input.metrics);
+    const identity = validatePcIdentity(input.identity);
+    if (identity) out.identity = identity;
+  }
   return out;
 }
 
