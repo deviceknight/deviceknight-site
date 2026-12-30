@@ -3,6 +3,7 @@
 // It does NOT confirm malware, a breach, or a keylogger. Wording stays
 // "worth a look", never "infected". Seed rules are generic patterns, not
 // specific CVE claims; shape is ready for a CVE/CISA KEV feed later.
+import { enrichIdentity } from "./identify.mjs";
 const RANK = { green: 0, orange: 1, red: 2 };
 const RISKY_PORTS = {
   23: ["red", "Telnet is open — an old, unencrypted remote-control door that attackers scan for first, often with default passwords.", "Turn Telnet off; use the maker's app or HTTPS instead."],
@@ -38,7 +39,7 @@ function trafficRates(rec) {
   return [Number(bytesIn || 0) / window, Number(bytesOut || 0) / window];
 }
 export function analyzeDevices(devices) {
-  const records = (Array.isArray(devices) ? devices : []).map((d) => ({ ...(d || {}) }));
+  const records = (Array.isArray(devices) ? devices : []).map((d) => enrichIdentity(d || {}));
   const rates = records.map(trafficRates);
   const totals = rates.filter(Boolean).map(([a, b]) => a + b).sort((a, b) => a - b);
   const median = totals.length >= 3 ? totals[Math.floor(totals.length / 2)] : null;
