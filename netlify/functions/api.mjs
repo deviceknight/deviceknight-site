@@ -11,6 +11,7 @@ import {
 import { hashPassword, verifyPassword, passwordProblem, hasPassword } from "./password.mjs";
 import { analyzeDevices, summarize } from "./sentry.mjs";
 import { validateSentinelReport, normalizeSentinelReport, SENTINEL_REPORT_MAX_BYTES } from "./sentry-report.mjs";
+import { assessFirmware } from "./firmware.mjs";
 
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), {
@@ -444,6 +445,41 @@ export function createHandler(store, env = process.env) {
           latest.updateRequests = [...(latest.updateRequests || []), request].slice(-50);
         });
         return json({ ok: true, request });
+      }
+      if (action === "firmware-check") {
+        // Click-into-device firmware check. The device is matched
+        // against this home's own scanned inventory (by MAC first,
+        // then name) so the verdict uses scanned facts, not whatever
+        // the browser claims. Result is curated/honest (firmware.mjs);
+        // unknown verdicts queue guidance. Deduped per device+reported
+        // version so repeat clicks don't pile up records.
+        await rateLimit(store, `firmware-check:${sessionCode}`, 60);
+        const wantMac = (cleanStr(body.mac, 40) || "").toLowerCase();
+        const wantName = cleanStr(body.device, 120) || "";
+        const devices = Array.isArray(rec.devices) ? rec.devices : [];
+        const device = devices.find((d) => wantMac && String(d.mac || "").toLowerCase() === wantMac)
+          || devices.find((d) => wantName && [d.name, d.friendly_name, d.hostname].includes(wantName))
+          || null;
+        if (!device) return fail(404, "device not found in your last scan");
+        const result = assessFirmware(device);
+        const identity = (device.mac || wantName || "device").toLowerCase();
+        const record = {
+          device: wantName || device.name || device.friendly_name || "Device",
+          identity,
+          reported: result.reported,
+          latestKnown: result.latestKnown,
+          verdict: result.verdict,
+          checkedAt: new Date().toISOString(),
+          status: result.verdict === "cant-tell" ? "guidance-queued" : "answered",
+        };
+        let deduped = false;
+        await writeHomeMerged(store, sessionCode, rec, (latest) => {
+          const list = Array.isArray(latest.firmwareChecks) ? latest.firmwareChecks : [];
+          const prior = list.find((c) => c.identity === identity && c.reported === record.reported && c.verdict === record.verdict);
+          if (prior) { deduped = true; latest.firmwareChecks = list; return; }
+          latest.firmwareChecks = [...list, record].slice(-50);
+        });
+        return json({ ok: true, ...result, queued: record.status === "guidance-queued", deduped });
       }
       if (action === "export") {
         return json({ ...pub(rec), email: rec.email, exportedAt: new Date().toISOString() });
