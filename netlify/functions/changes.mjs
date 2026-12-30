@@ -82,6 +82,9 @@ export function proofReport(rec, analyzedDevices, now = Date.now()) {
     firmwareChangesObserved: events.filter((e) => e.type === "firmware-changed").length,
     disappeared: events.filter((e) => e.type === "disappeared").length,
     guidanceRequested: guidance.length,
+    // Owner confirmations counted separately — never updates applied.
+    ownerConfirmations: (Array.isArray(rec?.confirmationLog) ? rec.confirmationLog : [])
+      .filter((c) => withinDays(c.at, now, 30)).length,
     firmwareChecks: fwChecks.length,
     needingAttentionNow: needingAttention,
     needingAttentionAtWindowStart: Number.isFinite(firstRisk) ? firstRisk : null,

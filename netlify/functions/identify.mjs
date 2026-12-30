@@ -40,7 +40,7 @@ const PATTERNS = [
   [/vilo/i, "Vilo", "Mesh Wi-Fi node"],
   [/amplifi|afi-[a-z]/i, "AmpliFi (Ubiquiti)", "Router / network gear"],
   [/yealink|sip-t\d/i, "Yealink", "Desk phone"],
-  [/attlocal|at&t gateway|arris bgw|pace 5268|nvg\d/i, "AT&T gateway", "Router / network gear"],
+  [/dsldevice|at&t gateway|arris bgw|pace 5268|nvg\d|^attlocal(\.net)?$/i, "AT&T gateway", "Router / network gear"],
   [/roku/i, "Roku", "TV / streaming"],
   [/tizen|samsung.*tv|tv.*samsung/i, "Samsung", "TV / streaming"],
   [/laserjet|officejet|deskjet|envy|hp[0-9a-f]{6}/i, "HP", "Printer"],
@@ -69,7 +69,8 @@ const ouiOf = (mac) => String(mac || "").replace(/[^0-9a-f]/gi, "").toUpperCase(
 // Returns {manufacturer?, type?} inferred, or {} when truly unknown.
 export function inferIdentity(rec) {
   const text = [rec.hostname, rec.friendly_name, rec.name, rec.vendor,
-    rec.manufacturer, rec.model].filter(Boolean).join(" ");
+    rec.manufacturer, rec.model].filter(Boolean).join(" ")
+    .replace(/\.attlocal\.net\b/gi, ""); // DNS suffix on EVERY device, not a maker
   for (const [re, maker, type] of PATTERNS) {
     if (re.test(text)) return { manufacturer: maker || undefined, type };
   }
@@ -85,6 +86,16 @@ export function inferIdentity(rec) {
 // name is never "unknown".
 export function enrichIdentity(rec) {
   const out = { ...rec };
+  // Stored-inventory repair: older scans stamped manufacturer
+  // "AT&T gateway" on every device (attlocal DNS suffix). Clear it on
+  // anything that is not itself the gateway so inference can name the
+  // real maker; the gateway keeps it.
+  const host = String(out.hostname || out.friendly_name || out.name || "");
+  const isGateway = /dsldevice|arris bgw|pace 5268|nvg\d/i.test(host) ||
+    /^attlocal(\.net)?$/i.test(host.trim()) ||
+    (/router|gateway/i.test(String(out.device_type || out.type || "")) && /attlocal/i.test(host));
+  if (/^at&t gateway$/i.test(String(out.manufacturer || "")) && !isGateway) delete out.manufacturer;
+  if (/^at&t gateway$/i.test(String(out.vendor || "")) && !isGateway) delete out.vendor;
   const inf = inferIdentity(out);
   if (!out.manufacturer && inf.manufacturer) out.manufacturer = inf.manufacturer;
   const type = String(out.device_type || out.type || "").trim();
