@@ -5,6 +5,13 @@ import { randomBytes } from "node:crypto";
 
 export const EVENT_CAP = 100;
 export const SCAN_HISTORY_CAP = 60;
+// A device seen before, missing for a scan or two, then back is a
+// returning known device (phone left/returned, TV slept), not a new
+// intruder: it must not re-alert as unacknowledged new-device. Known
+// identities are remembered for this window; absent longer than that,
+// a return alerts again (it may genuinely be a different situation).
+export const KNOWN_IDENTITY_DAYS = 30;
+export const KNOWN_IDENTITY_CAP = 1000;
 
 const normMac = (v) => String(v || "").trim().toLowerCase().replace(/[^0-9a-f]/g, "");
 export function deviceIdentity(d) {
@@ -19,31 +26,140 @@ const displayName = (d) =>
 const firmwareOf = (d) => String(d?.firmware || d?.firmwareVersion || "").trim();
 const eventId = () => randomBytes(9).toString("base64url");
 
+// In-process known-identity registry, keyed by scope (the API passes
+// the home code, so one home's devices never suppress another home's
+// new-device alert). This is a debounce aid only: the authoritative
+// history is the per-home knownIdentities the API persists and passes
+// in, because serverless instances do not share memory. Entries
+// expire after KNOWN_IDENTITY_DAYS and the registry is size-capped.
+// A monotonic call sequence (not just timestamps) distinguishes
+// "seen in an earlier scan" from "first seen in this scan" even when
+// two scans land in the same millisecond.
+const registry = new Map(); // scope -> Map(identity -> { seen, seq })
+const REGISTRY_CAP = 10000;
+let diffSeq = 0;
+function registryReturning(scope, nowMs, callSeq) {
+  const bucket = registry.get(scope);
+  if (!bucket) return new Set();
+  const cutoff = nowMs - KNOWN_IDENTITY_DAYS * 86400000;
+  const out = new Set();
+  for (const [identity, entry] of bucket) {
+    if (entry.seen < cutoff) bucket.delete(identity);
+    else if (entry.seq < callSeq) out.add(identity);
+  }
+  if (!bucket.size) registry.delete(scope);
+  return out;
+}
+function registryRecord(scope, identities, nowMs, callSeq) {
+  let bucket = registry.get(scope);
+  if (!bucket) { bucket = new Map(); registry.set(scope, bucket); }
+  for (const identity of identities) bucket.set(identity, { seen: nowMs, seq: callSeq });
+  // Bound memory: drop oldest entries past the cap.
+  let total = 0;
+  for (const b of registry.values()) total += b.size;
+  if (total > REGISTRY_CAP) {
+    for (const [s, b] of registry) {
+      for (const identity of b.keys()) {
+        if (total <= REGISTRY_CAP) break;
+        b.delete(identity); total--;
+      }
+      if (!b.size) registry.delete(s);
+      if (total <= REGISTRY_CAP) break;
+    }
+  }
+}
+
+// Persisted known-identity history helpers (API stores this on the
+// home record). Shape: [{ identity, lastSeen }] newest last, capped,
+// entries older than the window pruned.
+export function mergeKnownIdentities(existing, devices, now = new Date()) {
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  const cutoff = nowMs - KNOWN_IDENTITY_DAYS * 86400000;
+  const map = new Map();
+  for (const e of Array.isArray(existing) ? existing : []) {
+    const identity = typeof e === "string" ? e : e?.identity;
+    const seen = typeof e === "string" ? nowMs : Date.parse(e?.lastSeen || "");
+    if (identity && Number.isFinite(seen) && seen >= cutoff) map.set(identity, seen);
+  }
+  for (const d of devices || []) map.set(deviceIdentity(d), nowMs);
+  return [...map.entries()]
+    .sort((a, b) => a[1] - b[1])
+    .slice(-KNOWN_IDENTITY_CAP)
+    .map(([identity, seen]) => ({ identity, lastSeen: new Date(seen).toISOString() }));
+}
+export function knownIdentitySet(existing, now = new Date()) {
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  const cutoff = nowMs - KNOWN_IDENTITY_DAYS * 86400000;
+  const out = new Set();
+  for (const e of Array.isArray(existing) ? existing : []) {
+    const identity = typeof e === "string" ? e : e?.identity;
+    const seen = typeof e === "string" ? nowMs : Date.parse(e?.lastSeen || "");
+    if (identity && Number.isFinite(seen) && seen >= cutoff) out.add(identity);
+  }
+  return out;
+}
+
+// Group by identity so duplicate records for one device in a single
+// scan do not silently collapse to whichever came last.
+function groupByIdentity(list) {
+  const groups = new Map();
+  for (const d of list || []) {
+    const identity = deviceIdentity(d);
+    if (!groups.has(identity)) groups.set(identity, []);
+    groups.get(identity).push(d);
+  }
+  return groups;
+}
+
 // Diff previous vs next inventory. First scan (baseline=true) records
 // no events: everything is "known" by definition, so no false alerts.
-export function diffDevices(previous, next, { now = new Date(), baseline = false } = {}) {
+// knownIdentities (persisted per-home history) + scope (in-process
+// debounce registry) suppress re-alerting a returning known device.
+export function diffDevices(previous, next, { now = new Date(), baseline = false,
+    knownIdentities = null, scope = "" } = {}) {
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  const callSeq = ++diffSeq;
+  const prev = groupByIdentity(previous);
+  const curr = groupByIdentity(next);
+  // Snapshot who was known BEFORE this scan, then record everything
+  // observed so a later disappearance/return pair is recognized even
+  // when the caller passes no persisted history.
+  const returning = registryReturning(scope, nowMs, callSeq);
+  for (const identity of knownIdentitySet(knownIdentities, nowMs)) returning.add(identity);
+  registryRecord(scope, [...prev.keys(), ...curr.keys()], nowMs, callSeq);
   if (baseline) return [];
-  const at = now.toISOString();
-  const prev = new Map((previous || []).map((d) => [deviceIdentity(d), d]));
-  const curr = new Map((next || []).map((d) => [deviceIdentity(d), d]));
+  const at = new Date(nowMs).toISOString();
   const events = [];
-  for (const [identity, d] of curr) {
-    const before = prev.get(identity);
-    if (!before) {
+  for (const [identity, group] of curr) {
+    const d = group[0];
+    const beforeGroup = prev.get(identity);
+    if (!beforeGroup) {
+      if (returning.has(identity)) continue; // returning known device: no re-alert
       events.push({ id: eventId(), type: "new-device", at, identity,
         name: displayName(d), mac: String(d.mac || ""), ip: String(d.ip || d.address || ""),
         acknowledged: false });
       continue;
     }
-    const from = firmwareOf(before), to = firmwareOf(d);
-    if (from && to && from !== to) {
-      events.push({ id: eventId(), type: "firmware-changed", at, identity,
-        name: displayName(d), mac: String(d.mac || ""), ip: String(d.ip || d.address || ""),
-        from, to, acknowledged: true });
+    const before = beforeGroup[0];
+    // Firmware appearing, disappearing, or changing are all observed
+    // changes. With duplicate records, any reported value that differs
+    // from the previous scan's values is the observed change.
+    const prevFw = new Set(beforeGroup.map(firmwareOf));
+    const currFw = [...new Set(group.map(firmwareOf))];
+    const changedTo = currFw.find((fw) => !prevFw.has(fw));
+    if (changedTo !== undefined || currFw.length !== prevFw.size) {
+      const from = firmwareOf(before);
+      const to = changedTo !== undefined ? changedTo : currFw[0];
+      if (from !== to || changedTo !== undefined) {
+        events.push({ id: eventId(), type: "firmware-changed", at, identity,
+          name: displayName(d), mac: String(d.mac || ""), ip: String(d.ip || d.address || ""),
+          from: from || "not reported", to: to || "not reported", acknowledged: true });
+      }
     }
   }
-  for (const [identity, d] of prev) {
+  for (const [identity, group] of prev) {
     if (!curr.has(identity)) {
+      const d = group[0];
       events.push({ id: eventId(), type: "disappeared", at, identity,
         name: displayName(d), mac: String(d.mac || ""), ip: String(d.ip || d.address || ""),
         acknowledged: true });
@@ -86,6 +202,10 @@ export function proofReport(rec, analyzedDevices, now = Date.now()) {
     ownerConfirmations: (Array.isArray(rec?.confirmationLog) ? rec.confirmationLog : [])
       .filter((c) => withinDays(c.at, now, 30)).length,
     firmwareChecks: fwChecks.length,
+    deepThreatChecks: (Array.isArray(rec?.sentinelReports) ? rec.sentinelReports : [])
+      .filter((r) => r?.schemaVersion === 3 && withinDays(r.receivedAt || r.scannedAtUtc, now, 30)).length,
+    defenderScansRun: (Array.isArray(rec?.defenderScanLog) ? rec.defenderScanLog : [])
+      .filter((s) => withinDays(s.at, now, 30)).length,
     needingAttentionNow: needingAttention,
     needingAttentionAtWindowStart: Number.isFinite(firstRisk) ? firstRisk : null,
     // Net change only — never "risks closed by us" without evidence.

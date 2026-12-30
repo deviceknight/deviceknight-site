@@ -7,6 +7,11 @@
 //   support/update page and give the plain menu path.
 // - A verdict of up-to-date/update-available requires BOTH a reported
 //   firmware version from the scan AND a curated latestKnown.
+// - Manufacturer/vendor/model evidence must agree with the catalog
+//   maker; a name/hostname alone cannot claim a verdict when the scan
+//   names a different maker. Prerelease firmware (beta/rc/…) is never
+//   the catalogued release, and a leading build number never masks
+//   the real version.
 // - Nothing here updates a device. After any maker update, only a new
 //   scan confirms the new version.
 
@@ -50,9 +55,9 @@ export const FIRMWARE_CATALOG = [
   },
   {
     id: "amplifi-alien",
-    maker: "AmpliFi",
+    maker: "AmpliFi", makerRe: /amplifi|ubiquiti|afi-/i,
     family: "AmpliFi Alien",
-    match: (text) => /amplifi/i.test(text) && /alien/i.test(text),
+    match: (text) => /amplifi|ubiquiti/i.test(text) && /alien/i.test(text),
     latestKnown: "4.0.6",
     supportUrl: "https://help.amplifi.com/hc/en-us/articles/231456348-Firmware-Release-Notes",
     howTo: "Open the AmpliFi app → tap the router → Update. The app checks and offers the update if one is available. Wi-Fi drops briefly while it restarts.",
@@ -60,7 +65,7 @@ export const FIRMWARE_CATALOG = [
   },
   {
     id: "amplifi-generic",
-    maker: "AmpliFi",
+    maker: "AmpliFi", makerRe: /amplifi|ubiquiti|afi-/i,
     family: "AmpliFi router",
     match: (text) => /amplifi|afi-/i.test(text),
     latestKnown: null,
@@ -70,7 +75,7 @@ export const FIRMWARE_CATALOG = [
   },
   {
     id: "yealink-t53w",
-    maker: "Yealink",
+    maker: "Yealink", makerRe: /yealink|sip-t/i,
     family: "Yealink SIP-T53W desk phone",
     match: (text) => /yealink/i.test(text) || /sip-t53w/i.test(text),
     latestKnown: null,
@@ -80,7 +85,7 @@ export const FIRMWARE_CATALOG = [
   },
   {
     id: "roku",
-    maker: "Roku",
+    maker: "Roku", makerRe: /roku|tcl|hisense/i,
     family: "Roku streaming device",
     match: (text) => /roku/i.test(text),
     latestKnown: null,
@@ -90,7 +95,7 @@ export const FIRMWARE_CATALOG = [
   },
   {
     id: "samsung-tv",
-    maker: "Samsung",
+    maker: "Samsung", makerRe: /samsung|tizen/i,
     family: "Samsung TV",
     match: (text) => /samsung|tizen/i.test(text),
     latestKnown: null,
@@ -100,7 +105,7 @@ export const FIRMWARE_CATALOG = [
   },
   {
     id: "hp-printer",
-    maker: "HP",
+    maker: "HP", makerRe: /\bhp\b|hewlett|laserjet|officejet|deskjet/i,
     family: "HP printer",
     match: (text) => /\bhp\b|hewlett/i.test(text),
     latestKnown: null,
@@ -110,9 +115,9 @@ export const FIRMWARE_CATALOG = [
   },
   {
     id: "ring",
-    maker: "Ring",
+    maker: "Ring", makerRe: /\bring\b|amazon/i,
     family: "Ring device",
-    match: (text) => /ring/i.test(text),
+    match: (text) => /\bring\b/i.test(text),
     latestKnown: null,
     supportUrl: "https://ring.com/support/articles/d89ce/Firmware-updates-for-Ring-devices?redirect=true",
     howTo: "Ring updates itself automatically — there is no update button to press. Keep it powered and on Wi-Fi; the Ring app's Device Health page shows its status.",
@@ -120,9 +125,9 @@ export const FIRMWARE_CATALOG = [
   },
   {
     id: "att-gateway",
-    maker: "AT&T",
+    maker: "AT&T", makerRe: /at&t|arris|pace|nokia|bgw\d|dsldevice/i,
     family: "AT&T gateway",
-    match: (text) => /at&t|attlocal|bgw\d+/i.test(text),
+    match: (text) => /at&t|bgw\d+|dsldevice|pace 5268|nvg\d/i.test(text),
     latestKnown: null,
     supportUrl: "https://www.att.com/support/article/fixed-wireless-internet/KM1175558/",
     howTo: "AT&T manages gateway software. Restarting the gateway (Smart Home Manager app → Wi-Fi → your gateway → Restart) picks up the latest version. It takes 10–15 minutes to come back.",
@@ -130,12 +135,37 @@ export const FIRMWARE_CATALOG = [
   },
 ];
 
+// Parse the real dotted version out of a reported firmware string.
+// - A prerelease (beta/rc/alpha/preview/dev/nightly, or a letter
+//   suffix on the version) is NOT the release: returns null so the
+//   verdict degrades to cant-tell, never up-to-date.
+// - "build 9999 version 4.0.5" parses 4.0.5: a version keyword wins
+//   over a leading build number, which must not mask the real version.
+// - A bare number with no dots ("9999", "406") is not a version here.
+export function parseVersion(v) {
+  const s = String(v ?? "").trim();
+  if (!s) return null;
+  if (/\b(?:beta|alpha|rc\d*|preview|nightly|snapshot|dev|pre-?release)\b/i.test(s)) return null;
+  const kw = s.match(/(?:version|ver\.?|firmware|fw|release)\s*[:#]?\s*v?(\d+(?:\.\d+)+)/i);
+  const m = kw || s.match(/v?(\d+(?:\.\d+)+)/i);
+  if (!m) return null;
+  // Letter/dash suffix glued to the version (4.0.6a, 4.0.6-beta) is a
+  // different, unverified build — not the catalogued release.
+  const rest = s.slice(m.index + m[0].length);
+  if (/^[-_]?[a-z]/i.test(rest)) return null;
+  return m[1];
+}
+
 // Numeric dotted version compare: "5.17.0.109" vs "5.17.0.99" -> 1.
-// Returns -1/0/1, or null if either side has no numeric version.
+// Returns -1/0/1, or null if either side has no parseable release
+// version (see parseVersion). A lone integer ("4") still compares,
+// for callers comparing plain version components.
 export function compareVersions(a, b) {
   const parse = (v) => {
-    const m = String(v || "").match(/\d+(?:\.\d+)*/);
-    return m ? m[0].split(".").map(Number) : null;
+    const dotted = parseVersion(v);
+    if (dotted) return dotted.split(".").map(Number);
+    const m = String(v ?? "").trim().match(/^v?(\d+)$/i);
+    return m ? [Number(m[1])] : null;
   };
   const pa = parse(a);
   const pb = parse(b);
@@ -167,7 +197,29 @@ export function assessFirmware(device) {
       detail: (device?.operatingSystem ? `Operating system: ${device.operatingSystem}. ` : "") +
         "This computer updates through Windows Update, not firmware. The PC check tracks how recent its Windows updates are; confirm above once you have checked." };
   }
-  const entry = FIRMWARE_CATALOG.find((e) => e.match(text, reported)) || null;
+  // Evidence gate: a name/hostname alone must not claim a maker's
+  // firmware verdict when the scan's manufacturer/vendor/model say
+  // otherwise (a Netgear renamed "AmpliFi Alien" is not an Alien).
+  // Name-only records (no manufacturer/vendor/model at all) still
+  // match, as before. The .attlocal.net DNS suffix rides on every
+  // device behind an AT&T gateway, so it is stripped, not evidence.
+  const strip = (s) => s.replace(/\.attlocal\.net\b/gi, "");
+  const strong = strip([device?.manufacturer, device?.vendor, device?.model]
+    .filter(Boolean).join(" "));
+  const weak = strip([device?.name, device?.friendly_name, device?.hostname]
+    .filter(Boolean).join(" "));
+  const evidence = [strong, weak].filter(Boolean).join(" ");
+  const parsed = reported ? parseVersion(reported) : null;
+  const entry = FIRMWARE_CATALOG.find((e) => {
+    if (strong) {
+      const makerRe = e.makerRe || new RegExp(`\\b${e.maker}\\b`, "i");
+      if (!makerRe.test(strong)) return false;
+    }
+    // Match on the parsed release version so a build-number prefix
+    // cannot pick the wrong family/train; prereleases parse to null
+    // and fall through to the generic maker-check entry.
+    return e.match(evidence, parsed || "");
+  }) || null;
 
   const base = {
     reported,

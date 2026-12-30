@@ -15,7 +15,7 @@
 // verdict: observed = a bounded setting was seen, review = look at it,
 // not_assessed = not checked.
 import { createHash } from "node:crypto";
-import { BadInput } from "./validate.mjs";
+import { BadInput, isValidIp, isValidMac } from "./validate.mjs";
 
 export const SENTINEL_CHECK_CODES = [
   "DK-DEF-AV", "DK-DEF-RT", "DK-DEF-TAMPER", "DK-DEF-SIG", "DK-DEF-HISTORY",
@@ -35,6 +35,23 @@ export const SENTINEL_V2_CHECK_CODES = [
   ...SENTINEL_V2_EXTRA_CODES,
   ...SENTINEL_CHECK_CODES.slice(11),
 ];
+// v3 additions: deep PC threat check (paid/pilot). Heuristic flags are
+// "worth a look" only — keylogger/tracking/malware stay not_assessed.
+export const SENTINEL_V3_EXTRA_CODES = [
+  "DK-PERSIST-TASKS", "DK-PERSIST-SERVICES", "DK-PERSIST-WMI",
+  "DK-SUSPICIOUS-PROC", "DK-DEF-CLOUD", "DK-DEF-FULLSCAN",
+  "DK-HOSTS", "DK-PROXY", "DK-DNS", "DK-ASSISTIVE",
+];
+export const SENTINEL_V3_CHECK_CODES = [
+  ...SENTINEL_V2_CHECK_CODES.slice(0, -3),
+  ...SENTINEL_V3_EXTRA_CODES,
+  ...SENTINEL_V2_CHECK_CODES.slice(-3),
+];
+export const SENTINEL_V3_METRIC_KEYS = [
+  "scheduledTaskCount", "serviceCount", "wmiConsumerCount",
+  "suspiciousProcessCount", "remoteRunningCount",
+  "defenderFullScanAgeDays", "hostsEntryCount", "hostsFlaggedCount",
+];
 export const SENTINEL_METRIC_KEYS = [
   "defenderSignatureAgeDays", "defenderQuickScanAgeDays", "defenderDetectionCount",
   "windowsUpdateAgeDays", "startupCount", "remoteAccessToolCount",
@@ -47,6 +64,9 @@ const METRIC_MAX = {
   startupCount: 1000, remoteAccessToolCount: 100,
   chromeExtensionCount: 1000, chromeRiskyExtensionCount: 1000,
   edgeExtensionCount: 1000, edgeRiskyExtensionCount: 1000,
+  scheduledTaskCount: 10000, serviceCount: 10000, wmiConsumerCount: 1000,
+  suspiciousProcessCount: 100, remoteRunningCount: 100,
+  defenderFullScanAgeDays: 3650, hostsEntryCount: 100000, hostsFlaggedCount: 100000,
 };
 export const SENTINEL_STATUSES = ["observed", "review", "not_assessed"];
 // Capabilities Sentinel v1 deliberately does not assess (schema const).
@@ -74,6 +94,16 @@ export const SENTINEL_CHECK_LABELS = {
   "DK-REMOTE-TOOLS": "Remote-access tools present",
   "DK-BITLOCKER": "BitLocker drive encryption",
   "DK-SECUREBOOT": "Secure Boot",
+  "DK-PERSIST-TASKS": "Scheduled tasks that start programs",
+  "DK-PERSIST-SERVICES": "Background services",
+  "DK-PERSIST-WMI": "WMI persistence",
+  "DK-SUSPICIOUS-PROC": "Suspicious running programs",
+  "DK-DEF-CLOUD": "Defender cloud protection",
+  "DK-DEF-FULLSCAN": "Defender full scan recency",
+  "DK-HOSTS": "Hosts file redirects",
+  "DK-PROXY": "Proxy settings",
+  "DK-DNS": "DNS settings",
+  "DK-ASSISTIVE": "Accessibility tools (neutral listing)",
   "DK-KEYLOGGER": "Keylogger / spyware detection",
   "DK-TRACKING": "Tracker detection",
   "DK-MALWARE": "Malware file scan",
@@ -86,6 +116,28 @@ export const PC_IDENTITY_KEYS = ["manufacturer","model","serial","mac","ip","ope
 const SCAN_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const AGENT_VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+)?$/;
 const UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,7})?Z$/;
+
+// Date.parse silently rolls impossible dates over (2026-02-31 becomes
+// Mar 3), so verify the calendar components round-trip exactly.
+// Returns epoch ms, or NaN for an impossible date/time. The offset
+// (CLI format) is applied by Date.parse after the local components
+// are proven real.
+const DATE_TIME_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,7})?(Z|[+-]\d{2}:\d{2})$/;
+export function parseScanTimeStrict(value) {
+  const m = typeof value === "string" ? DATE_TIME_RE.exec(value) : null;
+  if (!m) return NaN;
+  const [, y, mo, d, h, mi, s] = m.map(Number);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 59) return NaN;
+  const check = new Date(Date.UTC(y, mo - 1, d, h, mi, s));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 ||
+      check.getUTCDate() !== d || check.getUTCHours() !== h ||
+      check.getUTCMinutes() !== mi || check.getUTCSeconds() !== s) return NaN;
+  if (m[8] !== "Z") {
+    const [oh, om] = m[8].slice(1).split(":").map(Number);
+    if (oh > 14 || om > 59) return NaN;
+  }
+  return Date.parse(value);
+}
 
 // Plausible scan-time window (API contract): at most 7 days in the past,
 // at most 5 minutes in the future (clock skew). Receipt time, set by the
@@ -105,13 +157,13 @@ export function recomputeCoverage(checks, codes = SENTINEL_CHECK_CODES) {
   return codes.some((c) => checks[c] === "not_assessed") ? "partial" : "limited";
 }
 
-function validateMetrics(input) {
+function validateMetrics(input, keysWanted = SENTINEL_METRIC_KEYS) {
   if (!isPlainObject(input)) bad("invalid sentinel metrics");
   const keys = Object.keys(input);
-  if (keys.length !== SENTINEL_METRIC_KEYS.length ||
-      !SENTINEL_METRIC_KEYS.every((k) => k in input)) bad("invalid sentinel metrics");
+  if (keys.length !== keysWanted.length ||
+      !keysWanted.every((k) => k in input)) bad("invalid sentinel metrics");
   const metrics = {};
-  for (const key of SENTINEL_METRIC_KEYS) {
+  for (const key of keysWanted) {
     const v = input[key];
     if (v !== null && (!Number.isInteger(v) || v < 0 || v > METRIC_MAX[key])) {
       bad("invalid sentinel metric value");
@@ -133,11 +185,86 @@ export function validatePcIdentity(input) {
     if (typeof v !== "string" || v.length > 80 || /[\u0000-\u001f\u007f]/.test(v)) bad("invalid pc identity value");
     out[k] = v.trim() || null;
   }
-  if (out.mac && !/^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(out.mac)) bad("invalid pc mac");
-  if (out.ip && !/^(\d{1,3}\.){3}\d{1,3}$/.test(out.ip)) bad("invalid pc ip");
+  if (out.mac && !isValidMac(out.mac)) bad("invalid pc mac");
+  // Octets must be real (999.999.999.999 is not an address); IPv6 ok.
+  if (out.ip && !isValidIp(out.ip)) bad("invalid pc ip");
   // Placeholder serials from OEMs are not identity.
   if (out.serial && /^(to be filled.*|default string|none|n\/a|0+)$/i.test(out.serial)) out.serial = null;
   return out;
+}
+
+
+// --- Deep threat check (v3) strict bounded validator ---
+const DEEP_REASONS = ["unsigned","temp-path","profile-path","network-listener","recently-created","no-window"];
+const DEEP_NAME_RE = /^[^\u0000-\u001f\u007f\\/]{1,60}$/;
+function deepCount(v, max) {
+  if (v === null || v === undefined) return null;
+  if (!Number.isInteger(v) || v < 0 || v > max) bad("invalid deep count");
+  return v;
+}
+function deepBool(v) {
+  if (v === null || v === undefined) return null;
+  if (typeof v !== "boolean") bad("invalid deep boolean");
+  return v;
+}
+function deepNames(v) {
+  if (!Array.isArray(v) || v.length > 10) bad("invalid deep names");
+  for (const n of v) if (typeof n !== "string" || !DEEP_NAME_RE.test(n)) bad("invalid deep name");
+  return [...v];
+}
+function exactKeys(obj, keys, msg) {
+  if (!isPlainObject(obj)) bad(msg);
+  const ks = Object.keys(obj);
+  if (ks.length !== keys.length || !keys.every((k) => k in obj)) bad(msg);
+}
+export function validateDeep(input) {
+  exactKeys(input, ["persistence","remoteTools","suspiciousProcesses","defender","hosts","proxy","dns","assistiveTools","defenderScan"], "invalid deep section");
+  exactKeys(input.persistence, ["runKeys","startupFolder","scheduledTasks","services","wmiConsumers","flagged"], "invalid deep persistence");
+  exactKeys(input.defender, ["cloudProtection","fullScanAgeDays"], "invalid deep defender");
+  exactKeys(input.hosts, ["entries","flagged"], "invalid deep hosts");
+  exactKeys(input.proxy, ["enabled"], "invalid deep proxy");
+  exactKeys(input.dns, ["mode"], "invalid deep dns");
+  exactKeys(input.defenderScan, ["ran","result"], "invalid deep defender scan");
+  if (!Array.isArray(input.remoteTools) || input.remoteTools.length > 10) bad("invalid deep remote tools");
+  const remoteTools = input.remoteTools.map((t) => {
+    exactKeys(t, ["name","status"], "invalid deep remote tool");
+    if (typeof t.name !== "string" || !DEEP_NAME_RE.test(t.name)) bad("invalid deep remote tool name");
+    if (!["installed","running","both"].includes(t.status)) bad("invalid deep remote tool status");
+    return { name: t.name, status: t.status };
+  });
+  if (!Array.isArray(input.suspiciousProcesses) || input.suspiciousProcesses.length > 10) bad("invalid deep suspicious");
+  const suspiciousProcesses = input.suspiciousProcesses.map((p) => {
+    exactKeys(p, ["name","reasons"], "invalid deep suspicious process");
+    if (typeof p.name !== "string" || !DEEP_NAME_RE.test(p.name)) bad("invalid deep suspicious name");
+    if (!Array.isArray(p.reasons) || p.reasons.length < 1 || p.reasons.length > 6 ||
+        p.reasons.some((r) => !DEEP_REASONS.includes(r))) bad("invalid deep suspicious reasons");
+    return { name: p.name, reasons: [...p.reasons] };
+  });
+  if (input.dns.mode !== null && !["dhcp","custom","mixed"].includes(input.dns.mode)) bad("invalid deep dns mode");
+  if (typeof input.defenderScan.ran !== "boolean") bad("invalid deep defender scan");
+  const result = input.defenderScan.result;
+  if (input.defenderScan.ran
+      ? !["completed","threats-found","failed","timeout"].includes(result)
+      : result !== null) bad("invalid deep defender scan result");
+  return {
+    persistence: {
+      runKeys: deepCount(input.persistence.runKeys, 1000),
+      startupFolder: deepCount(input.persistence.startupFolder, 1000),
+      scheduledTasks: deepCount(input.persistence.scheduledTasks, 10000),
+      services: deepCount(input.persistence.services, 10000),
+      wmiConsumers: deepCount(input.persistence.wmiConsumers, 1000),
+      flagged: deepNames(input.persistence.flagged),
+    },
+    remoteTools, suspiciousProcesses,
+    defender: { cloudProtection: deepBool(input.defender.cloudProtection),
+      fullScanAgeDays: deepCount(input.defender.fullScanAgeDays, 3650) },
+    hosts: { entries: deepCount(input.hosts.entries, 100000),
+      flagged: deepCount(input.hosts.flagged, 100000) },
+    proxy: { enabled: deepBool(input.proxy.enabled) },
+    dns: { mode: input.dns.mode },
+    assistiveTools: deepNames(input.assistiveTools),
+    defenderScan: { ran: input.defenderScan.ran, result },
+  };
 }
 
 // Validate + sanitize a Sentinel summary. Returns a fresh summary-only
@@ -146,11 +273,13 @@ export function validatePcIdentity(input) {
 // reports, whose scan time legitimately ages past the ingest window.
 export function validateSentinelReport(input, { now = Date.now(), enforceWindow = true } = {}) {
   if (!isPlainObject(input)) bad("invalid sentinel report");
-  if (input.schemaVersion !== 1 && input.schemaVersion !== 2) bad("unsupported sentinel schema version");
-  const fields = input.schemaVersion === 2 ? REPORT_FIELDS_V2 : REPORT_FIELDS_V1;
-  const codes = input.schemaVersion === 2 ? SENTINEL_V2_CHECK_CODES : SENTINEL_CHECK_CODES;
+  if (![1, 2, 3].includes(input.schemaVersion)) bad("unsupported sentinel schema version");
+  const fields = input.schemaVersion >= 2 ? REPORT_FIELDS_V2 : REPORT_FIELDS_V1;
+  const codes = input.schemaVersion === 3 ? SENTINEL_V3_CHECK_CODES
+    : input.schemaVersion === 2 ? SENTINEL_V2_CHECK_CODES : SENTINEL_CHECK_CODES;
   const keys = Object.keys(input);
-  const allowed = input.schemaVersion === 2 ? [...fields, "identity"] : fields;
+  const allowed = input.schemaVersion === 3 ? [...fields, "identity", "deep"]
+    : input.schemaVersion === 2 ? [...fields, "identity"] : fields;
   if (!fields.every((f) => f in input) || keys.some((k) => !allowed.includes(k))) {
     bad("invalid sentinel report fields");
   }
@@ -159,7 +288,7 @@ export function validateSentinelReport(input, { now = Date.now(), enforceWindow 
       !AGENT_VERSION_RE.test(input.agentVersion)) bad("invalid sentinel agent version");
   if (typeof input.scannedAtUtc !== "string" || input.scannedAtUtc.length > 35 ||
       !UTC_RE.test(input.scannedAtUtc)) bad("invalid sentinel scan time");
-  const scannedMs = Date.parse(input.scannedAtUtc);
+  const scannedMs = parseScanTimeStrict(input.scannedAtUtc);
   if (!Number.isFinite(scannedMs)) bad("invalid sentinel scan time");
   if (enforceWindow && (scannedMs < now - SENTINEL_MAX_AGE_MS || scannedMs > now + SENTINEL_MAX_FUTURE_MS)) {
     bad("sentinel scan time out of range");
@@ -193,10 +322,15 @@ export function validateSentinelReport(input, { now = Date.now(), enforceWindow 
     coverage,
     checks,
   };
-  if (input.schemaVersion === 2) {
-    out.metrics = validateMetrics(input.metrics);
+  if (input.schemaVersion >= 2) {
+    out.metrics = validateMetrics(input.metrics,
+      input.schemaVersion === 3 ? [...SENTINEL_METRIC_KEYS, ...SENTINEL_V3_METRIC_KEYS] : SENTINEL_METRIC_KEYS);
     const identity = validatePcIdentity(input.identity);
     if (identity) out.identity = identity;
+  }
+  if (input.schemaVersion === 3) {
+    if (!("deep" in input)) bad("invalid deep section");
+    out.deep = validateDeep(input.deep);
   }
   return out;
 }
@@ -234,7 +368,7 @@ export function adaptSentinelCliReport(input, opts = {}) {
   if (typeof input.version !== "string") bad("invalid sentinel agent version");
   if (typeof input.scannedAtUtc !== "string" || input.scannedAtUtc.length > 40 ||
       !CLI_TIME_RE.test(input.scannedAtUtc)) bad("invalid sentinel scan time");
-  const scannedMs = Date.parse(input.scannedAtUtc);
+  const scannedMs = parseScanTimeStrict(input.scannedAtUtc);
   if (!Number.isFinite(scannedMs)) bad("invalid sentinel scan time");
   if (input.coverage !== "limited" && input.coverage !== "partial") bad("invalid sentinel coverage");
   if (!Array.isArray(input.findings) || input.findings.length !== SENTINEL_CHECK_CODES.length) {

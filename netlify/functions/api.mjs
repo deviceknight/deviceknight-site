@@ -2,7 +2,7 @@
 // household codes in URLs/bodies grant nothing. Legacy claim/upload are
 // DISABLED by default (DK-201) and only run when LEGACY_CLAIM=on is set
 // explicitly by the operator for a controlled migration window.
-import { BadInput, LIMITS, validateRegister, validateInventory, publicRecord, cleanStr, validEmail } from "./validate.mjs";
+import { BadInput, LIMITS, validateRegister, validateInventory, publicRecord, cleanStr, validEmail, isValidIp } from "./validate.mjs";
 import {
   requestLogin, verifyLoginToken, newHouseholdCode, createSession, sessionHome,
   destroySession, sessionCookie, clearCookie, cookieToken, issueUploadToken,
@@ -12,7 +12,7 @@ import { hashPassword, verifyPassword, passwordProblem, hasPassword } from "./pa
 import { analyzeDevices, summarize } from "./sentry.mjs";
 import { validateSentinelReport, normalizeSentinelReport, SENTINEL_REPORT_MAX_BYTES } from "./sentry-report.mjs";
 import { assessFirmware } from "./firmware.mjs";
-import { diffDevices, appendEvents, proofReport, SCAN_HISTORY_CAP, deviceIdentity } from "./changes.mjs";
+import { diffDevices, appendEvents, proofReport, SCAN_HISTORY_CAP, deviceIdentity, mergeKnownIdentities } from "./changes.mjs";
 import { makeConfirmation, applyConfirmations, pruneConfirmations, pcConfirmationState, CONFIRM_CAP } from "./confirmations.mjs";
 import { planOf, defaultPlan, hasPaidFeatures, stripDeviceForFree, attentionCounts, UPGRADE_COPY } from "./plan.mjs";
 
@@ -101,6 +101,7 @@ const pub = (rec) => {
     changeEvents: (Array.isArray(rec.changeEvents) ? rec.changeEvents : []).slice(-100),
     proof: proofReport(rec, base.devices),
     emailAlerts: smtpConfigured(),
+    defenderScanQueued: Boolean(rec.defenderScanQueuedAt),
   };
   if (plan !== "free") return full;
   return {
@@ -111,6 +112,7 @@ const pub = (rec) => {
     changeEvents: [],
     proof: null,
     updateRequests: [],
+    defenderScanQueued: false,
     upgrade: UPGRADE_COPY,
   };
 };
@@ -233,11 +235,14 @@ async function claimFoundingSlot(store, env) {
 }
 
 function clientIp(req) {
-  const direct = req.headers.get("x-nf-client-connection-ip");
-  if (direct) return direct.trim();
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0].trim() || "unknown";
-  return "unknown";
+  // Rate-limit identity must come from the platform, never the client:
+  // x-forwarded-for is client-supplied on the first hop, so rotating
+  // it would mint a fresh rate-limit bucket per request. Netlify sets
+  // x-nf-client-connection-ip to the real connection IP; trust only
+  // that (and only when it parses as an IP). Without it, everyone
+  // shares the "unknown" bucket — fail closed, never bypassable.
+  const direct = (req.headers.get("x-nf-client-connection-ip") || "").trim();
+  return isValidIp(direct) ? direct : "unknown";
 }
 
 export function createHandler(store, env = process.env) {
@@ -428,7 +433,12 @@ export function createHandler(store, env = process.env) {
         let freshEvents = [];
         const count = await writeHomeMerged(store, rec.code || homeCode || presented, rec, (latest) => {
           const baseline = !Array.isArray(latest.scanHistory) || latest.scanHistory.length === 0;
-          freshEvents = diffDevices(latest.devices || [], devices, { baseline });
+          // Persisted per-home known-identity history (30d window) so a
+          // device that flaps away and back is not re-alerted as new.
+          freshEvents = diffDevices(latest.devices || [], devices, { baseline,
+            knownIdentities: latest.knownIdentities,
+            scope: latest.code || homeCode || presented });
+          latest.knownIdentities = mergeKnownIdentities(latest.knownIdentities, devices);
           latest.changeEvents = appendEvents(latest.changeEvents, freshEvents);
           const analyzed = analyzeDevices(devices);
           const needing = analyzed.filter((d) => d.status === "orange" || d.status === "red").length;
@@ -460,6 +470,18 @@ export function createHandler(store, env = process.env) {
         return json({ ok: true, count, changes: freshEvents.length });
       }
 
+      if (action === "scanner-tasks") {
+        // Token-scoped: scanner asks whether a Defender quick scan was
+        // queued from the dashboard. One boolean, own home only.
+        const presented = cleanStr(body.token || body.code, 100);
+        await rateLimit(store, `scanner-tasks:${hashToken(presented || "")}`, 60);
+        const homeCode = presented ? await homeForUploadToken(store, presented) : null;
+        const rec = homeCode ? await store.get(homeCode, { type: "json" }) : null;
+        if (!rec) return fail(401, "unauthorized");
+        return json({ ok: true,
+          defenderScan: hasPaidFeatures(rec) && Boolean(rec.defenderScanQueuedAt) });
+      }
+
       if (action === "sentinel-upload") {
         // Automatic PC check from the scanner shortcut. Pairing/upload
         // token auth (write-only, own home only — see scope note at
@@ -476,8 +498,18 @@ export function createHandler(store, env = process.env) {
         const rec = homeCode ? await store.get(homeCode, { type: "json" }) : null;
         if (!rec) return fail(401, "unauthorized");
         if (rec.verificationRequired && !rec.verified) return fail(403, "email verification required");
+        // PC scanning is a paid (Knight) feature — same gate as the
+        // session sentinel-report path, enforced server-side here too.
+        if (!hasPaidFeatures(rec)) return planRequired();
         const summary = normalizeSentinelReport(body.report);
         const result = await storeSentinelSummary(store, homeCode, rec, summary);
+        if (summary.deep?.defenderScan?.ran && rec.defenderScanQueuedAt) {
+          await writeHomeMerged(store, homeCode, rec, (latest) => {
+            latest.defenderScanQueuedAt = null;
+            latest.defenderScanLog = [...(Array.isArray(latest.defenderScanLog) ? latest.defenderScanLog : []),
+              { at: new Date().toISOString(), result: summary.deep.defenderScan.result }].slice(-50);
+          });
+        }
         return json(result.body, result.status);
       }
 
@@ -575,11 +607,27 @@ export function createHandler(store, env = process.env) {
         let result = assessFirmware(device);
         const confirmed = applyConfirmations(analyzeDevices([device]), rec.manualConfirmations)[0];
         if (confirmed.manualConfirmation) {
-          result = { ...result, verdict: "owner-confirmed",
-            headline: "Confirmed up to date by you",
-            detail: "You checked this device yourself on " +
-              new Date(confirmed.manualConfirmation.at).toLocaleDateString() +
-              " and confirmed it is up to date. DeviceKnight has not verified this itself." };
+          const redFindings = (confirmed.findings || [])
+            .filter((f) => f.severity === "red");
+          const checkedOn = new Date(confirmed.manualConfirmation.at).toLocaleDateString();
+          if (redFindings.length) {
+            // A firmware confirmation never clears red risk, and the
+            // headline must not read as an all-clear on a red device.
+            const risks = redFindings
+              .map((f) => String(f.reason || f.code || "red risk").slice(0, 160))
+              .join(" ");
+            result = { ...result, verdict: "owner-confirmed", status: "red",
+              headline: "You confirmed the firmware — a red risk still needs attention",
+              detail: "You checked this device yourself on " + checkedOn +
+                " and confirmed its firmware is up to date. DeviceKnight has not " +
+                "verified this itself, and confirming firmware does not clear " +
+                "this device's red risk: " + risks };
+          } else {
+            result = { ...result, verdict: "owner-confirmed",
+              headline: "Confirmed up to date by you",
+              detail: "You checked this device yourself on " + checkedOn +
+                " and confirmed it is up to date. DeviceKnight has not verified this itself." };
+          }
         }
         const identity = (device.mac || wantName || "device").toLowerCase();
         const record = {
@@ -634,6 +682,14 @@ export function createHandler(store, env = process.env) {
             { at: conf.at, kind: "device", identity }].slice(-CONFIRM_CAP);
         });
         return json({ ok: true, confirmation: { at: conf.at, firmware: conf.firmware || null, source: "owner" } });
+      }
+      if (action === "defender-scan-request") {
+        if (!hasPaidFeatures(rec)) return planRequired();
+        await rateLimit(store, `defender-scan:${sessionCode}`, 10);
+        await writeHomeMerged(store, sessionCode, rec, (latest) => {
+          latest.defenderScanQueuedAt = new Date().toISOString();
+        });
+        return json({ ok: true, defenderScanQueued: true });
       }
       if (action === "pc-confirm" || action === "pc-confirm-undo") {
         if (action === "pc-confirm" && !hasPaidFeatures(rec)) return planRequired();

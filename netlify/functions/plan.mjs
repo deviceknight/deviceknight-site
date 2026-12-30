@@ -8,7 +8,8 @@
 // keep their stored plan. DEFAULT_PLAN unset/invalid = pilot, so the
 // current pilot behavior is unchanged until the operator flips it.
 // Legacy records with no plan field are pilot (they registered during
-// the pilot). Gating is enforced server-side in api.mjs: locked detail
+// the pilot); a present-but-corrupt plan value fails closed to free.
+// Gating is enforced server-side in api.mjs: locked detail
 // is stripped from API responses, never merely hidden in the UI.
 export const PLANS = ["free", "paid", "pilot"];
 export const UPGRADE_COPY =
@@ -19,8 +20,16 @@ export function defaultPlan(env = {}) {
   return PLANS.includes(v) ? v : "pilot";
 }
 export function planOf(rec) {
-  const v = String(rec?.plan || "").trim().toLowerCase();
-  return PLANS.includes(v) ? v : "pilot";
+  // Legacy records with no plan field (registered during the pilot,
+  // before plans existed) are pilot — intentional, keep. But a plan
+  // field that is present and corrupt/unrecognized fails CLOSED to
+  // free: damaged data must never grant paid features.
+  const raw = rec?.plan;
+  if (raw === undefined || raw === null) return "pilot";
+  if (typeof raw !== "string") return "free";
+  const v = raw.trim().toLowerCase();
+  if (v === "") return "pilot"; // empty = absent (legacy), not a plan
+  return PLANS.includes(v) ? v : "free";
 }
 export const hasPaidFeatures = (rec) => planOf(rec) !== "free";
 
@@ -50,5 +59,10 @@ export function attentionCounts(devices, sentinelLatest, changeEvents) {
     ? Object.values(checks).filter((s) => s === "review").length
     : null;
   const changes = Array.isArray(changeEvents) ? changeEvents.length : 0;
-  return { needingAttention, pcWorthALook, changes };
+  const deep = sentinelLatest?.deep;
+  const deepFlagged = deep ? (deep.suspiciousProcesses?.length || 0) +
+    (deep.persistence?.flagged?.length || 0) + (deep.hosts?.flagged || 0) : null;
+  const out = { needingAttention, pcWorthALook, changes };
+  if (deepFlagged != null) out.deepFlagged = deepFlagged;
+  return out;
 }

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Help me now — DeviceKnight</title>
+<meta name="description" content="Stuck, scared, or something looks wrong? Calm first steps and a real-person path from DeviceKnight.">
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0b1220;color:#eef2ff;margin:0}
+.banner{background:#f5c542;color:#0b1220;padding:10px 16px;text-align:center;font-weight:600}
+.wrap{max-width:760px;margin:0 auto;padding:28px 20px 60px}
+a{color:#f5c542}h1{font-size:38px;margin:18px 0 8px}h2{margin-top:0}
+p,li{line-height:1.6;color:#c7d2ea}.card{background:#141d31;border:1px solid #2a3a5c;border-radius:18px;padding:24px;margin:18px 0}
+.topics{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:16px 0}
+.topics button{background:#243454;color:#eef2ff;border:1px solid #3a4d75;border-radius:12px;padding:16px;font-size:16px;font-weight:700;cursor:pointer;text-align:left}
+.topics button[aria-pressed="true"]{background:#f5c542;color:#111827;border-color:#f5c542}
+.dont{border-left:4px solid #f87171;padding-left:14px}.do{border-left:4px solid #34d399;padding-left:14px}
+textarea{width:100%;box-sizing:border-box;padding:14px;border-radius:10px;border:1px solid #3a4d75;background:#0b1220;color:white;font-size:15px;font-family:inherit;min-height:130px}
+.send{display:block;text-align:center;margin-top:16px;padding:16px;border-radius:12px;background:#f5c542;color:#111827;font-size:18px;font-weight:800;text-decoration:none}
+.small{font-size:14px;color:#93a4c4}.wordmark{font-weight:800;font-size:20px;color:#eef2ff;text-decoration:none}.wordmark span{color:#f5c542}
+</style></head><body>
+<div class="banner">Pilot phase — free scan and Founding 50 only. Paid plans are not available until launch.</div>
+<div class="wrap">
+<a class="wordmark" href="/">Device<span>Knight</span></a>
+<h1>Help me now</h1>
+<p><strong>Stuck, scared, or something looks wrong?</strong> Take a breath. Pick what fits below and follow the calm first steps. Nothing here asks for your password, and nothing is sent anywhere until you review it and press send yourself.</p>
+<p class="small">Honestly, during the pilot: help is these guided steps plus email support from the DeviceKnight support team at <a href="mailto:support@deviceknight.com">support@deviceknight.com</a> (or <a href="mailto:hello@deviceknight.com">hello@deviceknight.com</a>). There is no live chat, phone line, or 24/7 desk yet — a real person reads every request and replies by email, usually within one business day during the pilot. We won't pretend otherwise. If someone is threatening you or money is moving right now, call your bank and local police first.</p>
+
+<div class="card"><h2>What's happening?</h2>
+<div class="topics" id="topics"></div>
+<div id="advice" aria-live="polite"></div>
+</div>
+
+<div class="card"><h2>Request remote help</h2>
+<p>Sometimes the fastest fix is a real person looking at the screen with you. During the pilot, the DeviceKnight support team handles remote-help requests personally.</p>
+<ul>
+<li><strong>Only with your explicit permission, each session.</strong> Nothing connects until you approve it.</li>
+<li><strong>You watch everything</strong> and can end the session anytime.</li>
+<li><strong>No unattended access, ever.</strong> We cannot connect when you are not there, and we never ask for your passwords.</li>
+<li>We reply by email to arrange a time — usually within one business day during the pilot. This is not a 24/7 service.</li>
+</ul>
+<button class="send" id="remoteBtn" type="button" style="border:0;width:100%;cursor:pointer">Request remote help</button>
+<p class="small">This fills in the message below for you to review and send from your own email. Nothing is sent automatically, and no remote session starts from this page.</p>
+</div>
+
+<div class="card"><h2>Still need a person?</h2>
+<p>Write it in your own words. The summary below is prefilled from the topic you picked — edit anything, then press the button. It opens your own email app addressed to support; <strong>you</strong> review and send it. DeviceKnight never auto-sends.</p>
+<textarea id="summary" aria-label="Your message to DeviceKnight support"></textarea>
+<a class="send" id="sendBtn" href="mailto:support@deviceknight.com">Open my email to send this</a>
+<p class="small">Never include passwords, codes, or full card/bank numbers in email. We will never ask for them.</p>
+</div>
+
+<p class="small"><a href="/">Home</a> · <a href="/app.html">My dashboard</a> · <a href="/example.html">Example dashboard</a> · <a href="/privacy.html">Privacy</a> · <a href="/security.html">How the scan works</a></p>
+</div>
+<script>
+const TOPICS={
+ unknown:{label:'Unknown device on my network',subject:'Help: unknown device on my network',
+  do:['Check the obvious first: a guest, a new TV, a printer, a phone with a privacy (randomized) address can all look new.','In your dashboard, open the device and note its name, maker, and when it was first seen.','If you still don\'t recognize it, change your Wi-Fi password from the router/mesh app — that kicks everything off, then reconnect your own devices.'],
+  dont:['Don\'t panic and don\'t factory-reset everything at once.','Don\'t pay anyone who calls claiming they found a hacker on your network.']},
+ update:{label:'Update stuck or confusing',subject:'Help: update stuck',
+  do:['Use the maker\'s own app or settings page — that is where updates actually happen.','Plug the device in and keep it on Wi-Fi; many updates wait for power.','After updating, run “Scan My Home” again — only a new scan confirms the new version.','If you checked it yourself and it\'s current, use “I checked — it\'s up to date” in the dashboard.'],
+  dont:['Don\'t download “firmware” from random websites or search ads.','Don\'t unplug a device mid-update.']},
+ pc:{label:'PC warning looks scary',subject:'Help: PC warning',
+  do:['Read the finding in plain English first — “Worth a look” is not an emergency.','Run Windows Security → Virus & threat protection → Quick scan.','Restart the PC; many warnings clear after updates finish.','Then run the DeviceKnight scan again so the PC check is fresh.'],
+  dont:['Don\'t call any phone number shown in a pop-up warning. Real Microsoft/Apple warnings never ask you to call.','Don\'t install “cleaner” or “support” tools a pop-up suggests.']},
+ internet:{label:'Internet is down',subject:'Help: internet down',
+  do:['Check whether it\'s one device or everything. One device: restart that device. Everything: restart the router/mesh (unplug 30 seconds).','Check cables and whether the provider gateway lights look normal.','Wait 5 minutes after a restart before judging — mesh systems take time.','If still down, check your provider\'s outage page from your phone on mobile data.'],
+  dont:['Don\'t factory-reset the router as a first step — you\'ll lose your Wi-Fi name/password settings.','Don\'t pay a “support” number from a search ad to fix an outage.']},
+ scam:{label:'Possible scam / someone remote-accessed my PC',subject:'URGENT help: possible scam or remote access',
+  do:['Hang up. Real banks, Microsoft, and Apple do not call to fix your computer.','If someone connected remotely (AnyDesk, TeamViewer, etc.), disconnect the PC from Wi-Fi/unplug the cable now.','Call your bank using the number on your card if you shared banking details or sent money.','From a different, trusted device, change important passwords and turn on two-factor sign-in.','Then email us below and we\'ll walk the cleanup with you.'],
+  dont:['Never pay with gift cards, wire, or crypto to “fix” anything — that is always a scam.','Don\'t let them back in to “finish” or “refund” you.','Don\'t use the PC for banking until it has been checked.']},
+ other:{label:'Something else',subject:'Help: something else',
+  do:['Describe what you see, in your own words, in the box below.','Note when it started and whether anything changed (new device, new app, a call or email).','A screenshot of the exact wording helps — attach it in your email.'],
+  dont:['Don\'t include passwords or codes. We never need them to help.']}
+};
+// Support routing: pilot requests go to the DeviceKnight support team inbox.
+// A future support partner can swap in here (address/label) without page redesign.
+const SUPPORT={email:'support@deviceknight.com',label:'DeviceKnight support team'};
+let current='other';
+const topicsEl=document.getElementById('topics'),adviceEl=document.getElementById('advice'),
+ summaryEl=document.getElementById('summary'),sendBtn=document.getElementById('sendBtn');
+function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e;}
+function refreshMailto(){
+ sendBtn.href='mailto:'+SUPPORT.email+'?subject='+encodeURIComponent(TOPICS[current].subject)
+  +'&body='+encodeURIComponent(summaryEl.value);
+}
+function selectTopic(key){
+ current=TOPICS[key]?key:'other';
+ [...topicsEl.children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key===current)));
+ const t=TOPICS[current];adviceEl.replaceChildren();
+ const doBox=document.createElement('div');doBox.className='do';doBox.append(el('h3','Do this first'));
+ const ul=document.createElement('ul');t.do.forEach(s=>ul.append(el('li',s)));doBox.append(ul);
+ const dontBox=document.createElement('div');dontBox.className='dont';dontBox.append(el('h3','Don\'t do this'));
+ const ul2=document.createElement('ul');t.dont.forEach(s=>ul2.append(el('li',s)));dontBox.append(ul2);
+ adviceEl.append(doBox,dontBox);
+ summaryEl.value='Hi DeviceKnight,\n\nI need help with: '+t.label+'.\n\nWhat I see: \n\nWhen it started: \n';
+ refreshMailto();
+}
+Object.entries(TOPICS).forEach(([key,t])=>{
+ const b=el('button',t.label);b.dataset.key=key;b.setAttribute('aria-pressed','false');
+ b.addEventListener('click',()=>selectTopic(key));topicsEl.append(b);
+});
+summaryEl.addEventListener('input',refreshMailto);
+document.getElementById('remoteBtn').addEventListener('click',()=>{
+ summaryEl.value='Hi DeviceKnight support team,\n\nI would like to request remote help with: '+TOPICS[current].label+'.\n\nWhat I see: \n\nBest times to reach me by email: \n\nI understand remote help happens only with my explicit permission for that session, I can watch and end it anytime, and there is no unattended access.';
+ refreshMailto();summaryEl.focus();summaryEl.scrollIntoView({behavior:'smooth',block:'center'});});
+selectTopic(new URLSearchParams(location.search).get('topic')||'other');
+</script></body></html>
