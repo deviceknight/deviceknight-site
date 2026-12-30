@@ -256,17 +256,20 @@ function renderDetail(x){detailSig=deviceSig(x);
  head.append(hm,el('span','pill '+st[0],x.manualConfirmation?'Confirmed by you':st[1]));box.append(head);
  if(x.manualConfirmation)box.append(el('p','small','Confirmed up to date by you '+new Date(x.manualConfirmation.at).toLocaleDateString()+(x.manualConfirmation.firmware?' (firmware '+x.manualConfirmation.firmware+')':'')+'. DeviceKnight has not verified this itself. This confirmation expires in 90 days, or sooner if the firmware changes or a new risk appears.'));
  if(x.manualConfirmationExpired)box.append(el('p','small',x.manualConfirmationExpired.reason==='firmware-changed'?'Firmware changed since you confirmed it up to date, so this device needs a fresh look.':x.manualConfirmationExpired.reason==='new-finding'?'A new risk appeared since you confirmed this device, so it needs a fresh look.':'Your earlier confirmation expired, so this device needs a fresh look.'));
- (x.findings||[]).forEach(f=>{const d=el('div','kv');
-  d.append(el('span','',f.severity),el('b','',f.reason+(f.action?' '+f.action:'')));box.append(d);});
+ (x.findings||[]).forEach(f=>{const d=el('div','device');
+  const sev=f.severity==='red'?['red','At risk']:f.severity==='orange'?['orange','Review']:['green','Good'];
+  d.append(el('span','bar '+sev[0]));const fm=el('div');fm.append(el('b','',f.reason+(f.action?' '+f.action:'')));
+  d.append(fm,el('span','pill '+sev[0],sev[1]));box.append(d);});
  box.append(kv('Manufacturer',x.manufacturer||x.vendor),kv('Model',x.model),
   kv('Firmware reported',x.firmware||x.firmwareVersion),kv('Firmware found by',firmwareFoundBy(x)),
   kv('IP address',x.ip||x.address),kv('MAC address',x.mac),
-  kv('Serial number',x.serial||x.serialNumber),
+  kv('Serial number',x.serial||x.serialNumber),...(x.operatingSystem?[kv('Operating system',x.operatingSystem)]:[]),
   kv('Last seen',x.last_seen?new Date(x.last_seen).toLocaleString():(lastScanAt?new Date(lastScanAt).toLocaleString()+' (last scan)':'')));
  // Firmware check box
  const fw=el('div','fwbox');fw.append(el('h3','','Firmware check'));
  const reported=x.firmware||x.firmwareVersion;
- fw.append(el('p','',reported?'Firmware reported: '+reported+' (found by '+firmwareFoundBy(x)+')':'This device didn’t report its firmware, even when asked directly in the scan.'));
+ const isPc=/computer|windows|mac|linux/i.test((x.type||'')+' '+(x.friendly_name||x.name||''))||!!x.operatingSystem;
+ fw.append(el('p','',isPc?('This is a computer'+(x.operatingSystem?' running '+x.operatingSystem:'')+'. Computers update through their operating system — Windows Update on Windows — not device firmware. The PC check below tracks Windows Update for this computer.'):reported?'Firmware reported: '+reported+' (found by '+firmwareFoundBy(x)+')':'This device didn’t report its firmware, even when asked directly in the scan.'));
  const result=fwResults[selectedKey];
  if(result){
   const color=(result.verdict==='up-to-date'||result.verdict==='owner-confirmed')?'green':result.verdict==='update-available'?'orange':'gray';
