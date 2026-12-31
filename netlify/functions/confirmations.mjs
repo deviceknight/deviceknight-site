@@ -31,6 +31,11 @@ export function makeConfirmation(device, { firmware = "", now = new Date() } = {
     // escalation from a finding the owner already saw at red).
     findingSeverities: Object.fromEntries(
       findings.map((f) => [String(f.code).slice(0, 80), f.severity])),
+    // Maker/model at confirm time: a different device that later
+    // takes the same IP+name (no-MAC identity) must not inherit the
+    // confirmation. Compared only when both sides report a value.
+    ...(device?.manufacturer ? { manufacturer: String(device.manufacturer).slice(0, 80) } : {}),
+    ...(device?.model ? { model: String(device.model).slice(0, 120) } : {}),
   };
 }
 
@@ -53,7 +58,24 @@ export function confirmationState(conf, device, now = Date.now()) {
   if (!scanned && conf.scannedFirmware) {
     return { active: false, reason: "firmware-changed" };
   }
-  const known = new Set(conf.findingCodes || []);
+  // Symmetric case: no firmware evidence at confirm time (none scanned,
+  // none owner-entered) and the scan now reports one — that version was
+  // never part of what the owner confirmed, and it may be outdated.
+  if (scanned && !baseline) {
+    return { active: false, reason: "firmware-changed" };
+  }
+  const normFact = (v) => String(v || "").trim().toLowerCase();
+  for (const key of ["manufacturer", "model"]) {
+    if (conf[key] && device?.[key] && normFact(conf[key]) !== normFact(device[key])) {
+      return { active: false, reason: "device-changed" };
+    }
+  }
+  // Corrupt stored findingCodes (non-array) must fail closed, not throw
+  // and take the dashboard down with it (QA pass 6).
+  if (conf.findingCodes !== undefined && !Array.isArray(conf.findingCodes)) {
+    return { active: false, reason: "invalid" };
+  }
+  const known = new Set((conf.findingCodes || []).filter((c) => typeof c === "string"));
   const severities = conf.findingSeverities && typeof conf.findingSeverities === "object"
     ? conf.findingSeverities : null;
   const fresh = [];
