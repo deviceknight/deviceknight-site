@@ -10,7 +10,9 @@ import {
 } from "./auth.mjs";
 import { hashPassword, verifyPassword, passwordProblem, hasPassword } from "./password.mjs";
 import { analyzeDevices, summarize } from "./sentry.mjs";
-import { validateSentinelReport, normalizeSentinelReport, SENTINEL_REPORT_MAX_BYTES } from "./sentry-report.mjs";
+import { validateSentinelReport, normalizeSentinelReport, SENTINEL_REPORT_MAX_BYTES,
+  FIREWALL_FIX_ACTIONS, FIREWALL_REQUESTABLE_ACTIONS, validFirewallTarget } from "./sentry-report.mjs";
+import { randomBytes } from "node:crypto";
 import { assessFirmware } from "./firmware.mjs";
 import { diffDevices, appendEvents, proofReport, SCAN_HISTORY_CAP, deviceIdentity, mergeKnownIdentities } from "./changes.mjs";
 import { makeConfirmation, applyConfirmations, pruneConfirmations, pcConfirmationState, CONFIRM_CAP } from "./confirmations.mjs";
@@ -46,6 +48,65 @@ function sentinelHistory(rec) {
   return out;
 }
 const sentinelLatest = (rec) => sentinelHistory(rec).at(-1) || null;
+// Firewall fixes (owner-approved, recommend-first): the dashboard
+// queues a fix only against a current finding in the latest report;
+// the queue entry + requestedAt is the consent record. The scanner
+// picks queued fixes up via scanner-tasks, snapshots on the PC, and
+// reports results in the next v4 report's deep.firewall.fixes.
+// Inverse actions are never directly requestable — they are queued
+// only as an undo of an applied fix whose prev value proves the
+// inverse restores the earlier setting.
+const FW_QUEUE_CAP = 10;
+const FW_LOG_CAP = 50;
+const fwFixId = () => randomBytes(12).toString("base64url");
+function cleanFwQueue(rec) {
+  const list = Array.isArray(rec?.firewallFixQueue) ? rec.firewallFixQueue : [];
+  return list.filter((e) => e && typeof e.id === "string" && e.id.length <= 64 &&
+    FIREWALL_FIX_ACTIONS.includes(e.action) && validFirewallTarget(e.action, e.target))
+    .slice(-FW_QUEUE_CAP)
+    .map((e) => ({ id: e.id, action: e.action, target: e.target,
+      requestedAt: typeof e.requestedAt === "string" ? e.requestedAt : null,
+      ...(typeof e.undoOf === "string" ? { undoOf: e.undoOf } : {}) }));
+}
+function cleanFwLog(rec) {
+  const list = Array.isArray(rec?.firewallFixLog) ? rec.firewallFixLog : [];
+  return list.filter((e) => e && typeof e.id === "string" && e.id.length <= 64 &&
+    FIREWALL_FIX_ACTIONS.includes(e.action) && validFirewallTarget(e.action, e.target) &&
+    ["applied", "failed", "needs-admin", "skipped"].includes(e.result))
+    .slice(-FW_LOG_CAP)
+    .map((e) => ({ id: e.id, action: e.action, target: e.target, result: e.result,
+      prev: (typeof e.prev === "boolean" ||
+        (typeof e.prev === "string" && e.prev.length <= 60)) ? e.prev : null,
+      at: typeof e.at === "string" ? e.at : null,
+      ...(typeof e.undoOf === "string" ? { undoOf: e.undoOf } : {}) }));
+}
+// A fix may be queued only when the latest report shows the finding
+// it addresses — no speculative or stale-setting changes.
+function firewallFindingMatches(fw, action, target) {
+  if (!fw) return false;
+  if (action === "enable-profile") return fw.profiles?.[target]?.enabled === false;
+  if (action === "enable-logging") return fw.profiles?.[target]?.logging === false;
+  if (action === "set-network-private") {
+    return fw.networkProfile === "public" || fw.networkProfile === "mixed";
+  }
+  if (action === "disable-rule") {
+    return (fw.rules?.flagged || []).some((r) => r.name === target);
+  }
+  return false;
+}
+// Undo is derived server-side from the applied log entry, and only
+// when prev proves what the setting was before the fix.
+function firewallUndoFor(entry) {
+  if (!entry || entry.result !== "applied") return null;
+  const { action, target, prev } = entry;
+  if (action === "enable-profile" && prev === false) return { action: "disable-profile", target };
+  if (action === "enable-logging" && prev === false) return { action: "disable-logging", target };
+  if (action === "set-network-private" && prev === "public") {
+    return { action: "set-network-public", target: "home" };
+  }
+  if (action === "disable-rule" && prev === true) return { action: "enable-rule", target };
+  return null;
+}
 // QA pass 2: merge local-PC identity (from PC check) into the matching
 // computer device so its detail shows real maker/model/MAC/OS instead
 // of "Not reported". SMB-orange softens to informational when the PC
@@ -102,6 +163,8 @@ const pub = (rec) => {
     proof: proofReport(rec, base.devices),
     emailAlerts: smtpConfigured(),
     defenderScanQueued: Boolean(rec.defenderScanQueuedAt),
+    firewallFixQueue: cleanFwQueue(rec),
+    firewallFixLog: cleanFwLog(rec).slice(-10),
   };
   if (plan !== "free") return full;
   return {
@@ -113,6 +176,8 @@ const pub = (rec) => {
     proof: null,
     updateRequests: [],
     defenderScanQueued: false,
+    firewallFixQueue: [],
+    firewallFixLog: [],
     upgrade: UPGRADE_COPY,
   };
 };
@@ -479,7 +544,8 @@ export function createHandler(store, env = process.env) {
         const rec = homeCode ? await store.get(homeCode, { type: "json" }) : null;
         if (!rec) return fail(401, "unauthorized");
         return json({ ok: true,
-          defenderScan: hasPaidFeatures(rec) && Boolean(rec.defenderScanQueuedAt) });
+          defenderScan: hasPaidFeatures(rec) && Boolean(rec.defenderScanQueuedAt),
+          firewallFixes: hasPaidFeatures(rec) ? cleanFwQueue(rec) : [] });
       }
 
       if (action === "sentinel-upload") {
@@ -503,11 +569,36 @@ export function createHandler(store, env = process.env) {
         if (!hasPaidFeatures(rec)) return planRequired();
         const summary = normalizeSentinelReport(body.report);
         const result = await storeSentinelSummary(store, homeCode, rec, summary);
-        if (summary.deep?.defenderScan?.ran && rec.defenderScanQueuedAt) {
+        const fwFixes = summary.schemaVersion >= 4 ? (summary.deep?.firewall?.fixes || []) : [];
+        // A duplicate re-upload must not re-log fix results.
+        const processFixes = fwFixes.length && !result.body.duplicate;
+        if ((summary.deep?.defenderScan?.ran && rec.defenderScanQueuedAt) || processFixes) {
           await writeHomeMerged(store, homeCode, rec, (latest) => {
-            latest.defenderScanQueuedAt = null;
-            latest.defenderScanLog = [...(Array.isArray(latest.defenderScanLog) ? latest.defenderScanLog : []),
-              { at: new Date().toISOString(), result: summary.deep.defenderScan.result }].slice(-50);
+            if (summary.deep?.defenderScan?.ran && latest.defenderScanQueuedAt) {
+              latest.defenderScanQueuedAt = null;
+              latest.defenderScanLog = [...(Array.isArray(latest.defenderScanLog) ? latest.defenderScanLog : []),
+                { at: new Date().toISOString(), result: summary.deep.defenderScan.result }].slice(-50);
+            }
+            if (processFixes) {
+              let queue = cleanFwQueue(latest);
+              const log = cleanFwLog(latest);
+              const at = new Date().toISOString();
+              for (const fix of fwFixes) {
+                const idx = queue.findIndex((e) => e.id === fix.id);
+                const matched = idx >= 0 ? queue[idx]
+                  : queue.find((e) => e.action === fix.action && e.target === fix.target);
+                // needs-admin stays queued for the next scan; every
+                // other result retires the queue entry.
+                if (fix.result !== "needs-admin" && matched) {
+                  queue = queue.filter((e) => e !== matched);
+                }
+                log.push({ id: fix.id, action: fix.action, target: fix.target,
+                  result: fix.result, prev: fix.prev, at,
+                  ...(matched?.undoOf ? { undoOf: matched.undoOf } : {}) });
+              }
+              latest.firewallFixQueue = queue.slice(-FW_QUEUE_CAP);
+              latest.firewallFixLog = log.slice(-FW_LOG_CAP);
+            }
           });
         }
         return json(result.body, result.status);
@@ -690,6 +781,74 @@ export function createHandler(store, env = process.env) {
           latest.defenderScanQueuedAt = new Date().toISOString();
         });
         return json({ ok: true, defenderScanQueued: true });
+      }
+      if (action === "firewall-fix-request") {
+        if (!hasPaidFeatures(rec)) return planRequired();
+        await rateLimit(store, `firewall-fix:${sessionCode}`, 30);
+        const fixAction = typeof body.fixAction === "string" ? body.fixAction : "";
+        const target = typeof body.target === "string" ? body.target : "";
+        // Inverse actions are undo-only, never directly requestable.
+        if (!FIREWALL_REQUESTABLE_ACTIONS.includes(fixAction) ||
+            !validFirewallTarget(fixAction, target)) {
+          return fail(400, "invalid firewall fix");
+        }
+        const fw = sentinelLatest(rec)?.deep?.firewall;
+        if (!firewallFindingMatches(fw, fixAction, target)) {
+          return fail(400, "that firewall finding is not in your latest PC check");
+        }
+        let entry = null; let deduped = false; let full = false;
+        await writeHomeMerged(store, sessionCode, rec, (latest) => {
+          const queue = cleanFwQueue(latest);
+          const existing = queue.find((e) => e.action === fixAction && e.target === target);
+          if (existing) { entry = existing; deduped = true; latest.firewallFixQueue = queue; return; }
+          if (queue.length >= FW_QUEUE_CAP) { full = true; latest.firewallFixQueue = queue; return; }
+          entry = { id: fwFixId(), action: fixAction, target,
+            requestedAt: new Date().toISOString() };
+          latest.firewallFixQueue = [...queue, entry].slice(-FW_QUEUE_CAP);
+        });
+        if (full) return fail(400, "too many firewall fixes already queued");
+        return json({ ok: true, queued: entry, deduped,
+          firewallFixQueue: cleanFwQueue(rec) });
+      }
+      if (action === "firewall-fix-undo" || action === "firewall-fix-cancel") {
+        // Undo/cancel stay available even if the plan lapses, like
+        // confirmation undo: the owner can always take a fix back.
+        await rateLimit(store, `firewall-fix:${sessionCode}`, 30);
+        const id = cleanStr(body.id, 64) || "";
+        if (action === "firewall-fix-cancel") {
+          let removed = false;
+          await writeHomeMerged(store, sessionCode, rec, (latest) => {
+            const queue = cleanFwQueue(latest);
+            latest.firewallFixQueue = queue.filter((e) => e.id !== id);
+            removed = latest.firewallFixQueue.length !== queue.length;
+          });
+          if (!removed) return fail(404, "queued firewall fix not found");
+          return json({ ok: true, cancelled: true, firewallFixQueue: cleanFwQueue(rec) });
+        }
+        const log = cleanFwLog(rec);
+        // A needs-admin attempt and its later applied retry share the
+        // queue id in the log — undo targets the applied entry.
+        const applied = log.find((e) => e.id === id && e.result === "applied") ||
+          log.find((e) => e.id === id);
+        const inverse = firewallUndoFor(applied);
+        if (!inverse) return fail(400, "that firewall fix cannot be undone");
+        if (log.some((e) => e.undoOf === id && e.result === "applied")) {
+          return fail(400, "that firewall fix was already undone");
+        }
+        let entry = null; let deduped = false; let full = false;
+        await writeHomeMerged(store, sessionCode, rec, (latest) => {
+          const queue = cleanFwQueue(latest);
+          const existing = queue.find((e) => e.action === inverse.action &&
+            e.target === inverse.target);
+          if (existing) { entry = existing; deduped = true; latest.firewallFixQueue = queue; return; }
+          if (queue.length >= FW_QUEUE_CAP) { full = true; latest.firewallFixQueue = queue; return; }
+          entry = { id: fwFixId(), action: inverse.action, target: inverse.target,
+            requestedAt: new Date().toISOString(), undoOf: id };
+          latest.firewallFixQueue = [...queue, entry].slice(-FW_QUEUE_CAP);
+        });
+        if (full) return fail(400, "too many firewall fixes already queued");
+        return json({ ok: true, queued: entry, deduped,
+          firewallFixQueue: cleanFwQueue(rec) });
       }
       if (action === "pc-confirm" || action === "pc-confirm-undo") {
         if (action === "pc-confirm" && !hasPaidFeatures(rec)) return planRequired();
