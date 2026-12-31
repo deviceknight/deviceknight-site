@@ -813,15 +813,77 @@
         .sub { margin-top: 0.6rem; }
       }
 
-      /* large and ultrawide monitors: use the room instead of stranding the page */
-      @media (min-width: 1600px) {
-        :root { --page: 1180px; }
-        h1 { font-size: clamp(2rem, 4.2vw, 3.7rem); }
-        .sub { font-size: 1.2rem; }
-        .stage { width: min(100%, 600px, 80svh); }
+      /* desktop scale: phones/tablets untouched, large screens use the room.
+         (The old >=1600px block shrank the headline and stage — removed.) */
+      @media (min-width: 1024px) {
+        :root { --page: 1240px; --gutter: 2rem; }
+        .wordmark { font-size: 1.5rem; }
+        .topbar .mail { font-size: 1rem; }
+        h1 { font-size: clamp(4.2rem, 6.8vw, 5.4rem); }
+        .sub { font-size: 1.32rem; max-width: 56ch; }
+        .stage { width: min(100%, 760px, 84svh); }
+        .caption { font-size: 1.06rem; }
+        .btn { font-size: 1.08rem; min-height: 54px; padding: 1.05rem 2.4rem; }
+        .free-scan { font-size: 1.05rem; }
+        .reassure { font-size: 1.02rem; }
+        .section-title { font-size: clamp(2.2rem, 4vw, 2.9rem); }
+        .step h3 { font-size: 1.42rem; }
+        .step p { font-size: 1.07rem; }
+        .security h2 { font-size: clamp(1.9rem, 3.6vw, 2.45rem); }
+        .security .intro { font-size: 1.08rem; }
+        .card { padding: 1.6rem 1.65rem 1.7rem; }
+        .card h3 { font-size: 1.2rem; }
+        .card p { font-size: 1.05rem; }
+        .moat h3 { font-size: 1.5rem; }
+        .moat p { font-size: 1.07rem; }
+        .plans p { font-size: clamp(1.2rem, 2.6vw, 1.45rem); }
+        .plan-cards { max-width: 980px; }
+        .plan-card { padding: 1.85rem 1.95rem 1.95rem; }
+        .plan-card h3 { font-size: 1.5rem; }
+        .plans .plan-card p { font-size: 1.08rem; }
+        .faq { max-width: 900px; }
+        .faq summary { font-size: 1.14rem; }
+        .faq details p { font-size: 1.07rem; }
+        .claim { width: min(1080px, calc(100% - 2 * var(--gutter))); }
+        .claim h2 { font-size: clamp(1.7rem, 3.4vw, 2.15rem); }
+        .claim .claim-intro { font-size: 1.08rem; }
+        .start-step h3 { font-size: 1.3rem; }
+        .start-step p, .start-step li { font-size: 1.05rem; }
+        .now-planned h3 { font-size: 1.28rem; }
+        .now-planned ul, .requirements { font-size: 1.05rem; }
+        footer { font-size: 0.98rem; }
+      }
+      @media (min-width: 1440px) {
+        :root { --page: 1280px; --gutter: 2.5rem; }
+        .wordmark { font-size: 1.65rem; }
+        .topbar .mail { font-size: 1.06rem; }
+        h1 { font-size: clamp(5.4rem, 6.8vw, 6.2rem); }
+        .sub { font-size: 1.45rem; }
+        .stage { width: min(100%, 820px, 82svh); }
+        .caption { font-size: 1.13rem; }
+        .btn { font-size: 1.16rem; min-height: 58px; padding: 1.15rem 2.7rem; }
+        .free-scan { font-size: 1.12rem; }
+        .section-title { font-size: 3.1rem; }
+        .step h3 { font-size: 1.55rem; }
+        .step p { font-size: 1.14rem; }
+        .security h2 { font-size: 2.65rem; }
+        .security .intro { font-size: 1.15rem; }
+        .card h3 { font-size: 1.3rem; }
+        .card p { font-size: 1.12rem; }
+        .moat h3 { font-size: 1.65rem; }
+        .moat p { font-size: 1.14rem; }
+        .plan-card h3 { font-size: 1.65rem; }
+        .plans .plan-card p { font-size: 1.15rem; }
+        .faq summary { font-size: 1.22rem; }
+        .faq details p { font-size: 1.14rem; }
+        .claim h2 { font-size: 2.35rem; }
+        .start-step h3 { font-size: 1.4rem; }
+        .start-step p, .start-step li { font-size: 1.12rem; }
       }
       @media (min-width: 2200px) {
-        :root { --page: 1280px; }
+        h1 { font-size: 6.6rem; }
+        .sub { font-size: 1.55rem; }
+        .stage { width: min(100%, 880px, 82svh); }
       }
 
       @media (prefers-reduced-motion: reduce) {
