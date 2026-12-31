@@ -42,6 +42,10 @@ const FREE_DEVICE_FIELDS = [
   "name", "friendly_name", "hostname", "device_type", "type",
   "manufacturer", "vendor", "model", "ip", "address", "mac",
   "first_seen", "last_seen",
+  // Owner's own labels + grouping: renaming/retyping/searching your
+  // own list is free. detected_type is what the scan reported.
+  "owner_name", "owner_type", "detected_type", "device_category",
+  "owner_edited", "owner_edited_at", "owner_override_stale",
 ];
 export function stripDeviceForFree(device) {
   const out = { locked: true };
@@ -51,7 +55,8 @@ export function stripDeviceForFree(device) {
     // (corrupt stored record) must not smuggle paid detail past the
     // allowlist (QA Dec 31 pass 4).
     if ((typeof v === "string" && v !== "") ||
-        (typeof v === "number" && Number.isFinite(v))) out[k] = v;
+        (typeof v === "number" && Number.isFinite(v)) ||
+        typeof v === "boolean") out[k] = v;
   }
   return out;
 }

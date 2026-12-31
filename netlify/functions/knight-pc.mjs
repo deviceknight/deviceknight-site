@@ -197,7 +197,7 @@ export function pcCensus(history, devices = []) {
     if (!/computer|windows|laptop|desktop/i.test(type)) continue;
     const mac = String(d?.mac || "").replace(/[^0-9a-f]/gi, "").toLowerCase();
     if (mac && checkedMacs.has(mac)) continue;
-    pcs.push({ label: String(d.friendly_name || d.name || "Computer").slice(0, 80),
+    pcs.push({ label: String(d.owner_name || d.friendly_name || d.name || "Computer").slice(0, 80),
       operatingSystem: d.operatingSystem || null, verdict: "not-checked",
       reasons: ["Seen on your network, but DeviceKnight has not run a PC check on it. Click the desktop shortcut on that PC for a verdict."],
       lastCheckedAt: null, mac: d.mac || null });

@@ -19,6 +19,7 @@ import { assessFirmware } from "./firmware.mjs";
 import { diffDevices, appendEvents, proofReport, SCAN_HISTORY_CAP, deviceIdentity, mergeKnownIdentities } from "./changes.mjs";
 import { makeConfirmation, applyConfirmations, pruneConfirmations, pcConfirmationState, CONFIRM_CAP } from "./confirmations.mjs";
 import { planOf, defaultPlan, hasPaidFeatures, stripDeviceForFree, attentionCounts, UPGRADE_COPY } from "./plan.mjs";
+import { applyDeviceOverrides, cleanOverrides, cleanOwnerName, normalizeDeviceType, pruneOverrides } from "./device-overrides.mjs";
 
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), {
@@ -177,9 +178,59 @@ export function mergePcIdentity(devices, latest) {
 // it leaves the server (never fake-blurred client-side). Free keeps
 // the full device list, attention-count teases, scan, export, delete.
 // Pilot/paid get everything. See plan.mjs for the launch flip.
+// Owner name/type overrides (device-overrides.mjs): display/grouping
+// only. Finding honesty merge: the detected analysis is the floor —
+// an owner type resolves only the "unknown device" finding (the
+// owner identified it) and can ADD type-specific seed findings for
+// the type they claim; it never removes a red (or any other)
+// finding the scan produced. Firmware verdicts assess the scanned
+// device as reported, never the relabel.
+function withOwnerOverrides(rec, detected) {
+  const overridden = applyDeviceOverrides(detected, rec.deviceOverrides);
+  return overridden.map((d, i) => {
+    if (!d.owner_type) return d;
+    const retyped = analyzeDevices([d])[0];
+    const findings = (detected[i].findings || []).filter((f) =>
+      !(f.code === "unknown-device" && d.owner_type !== "Unknown"));
+    for (const f of retyped.findings || []) {
+      if (f.code.startsWith("seed-") &&
+          !findings.some((x) => x.code === f.code)) findings.push(f);
+    }
+    const status = findings.some((f) => f.severity === "red") ? "red"
+      : findings.some((f) => f.severity === "orange") ? "orange" : "green";
+    return { ...d, findings, status };
+  });
+}
+// Match a dashboard device reference (MAC first, then any name the
+// owner sees, including their own rename) back to the SCANNED
+// device. Callers assess/confirm the scanned facts, never the label.
+function findScannedDevice(rec, wantMac, wantName, { macStrict = false } = {}) {
+  const rawDevices = Array.isArray(rec.devices) ? rec.devices : [];
+  const analyzed = analyzeDevices(rawDevices);
+  const at = (idx) => idx >= 0
+    ? { device: analyzed[idx], raw: rawDevices[idx], ambiguous: false }
+    : { device: null, raw: null, ambiguous: false };
+  if (wantMac) {
+    const idx = analyzed.findIndex((d) =>
+      String(d.mac || "").toLowerCase() === wantMac);
+    // Labeling (device-override) is MAC-strict: never label a
+    // different device because a stale MAC missed. Firmware/confirm
+    // keep their historical name fallback (randomized MACs move).
+    if (idx >= 0 || macStrict) return at(idx);
+  }
+  if (!wantName) return at(-1);
+  const overridden = applyDeviceOverrides(analyzed, rec.deviceOverrides);
+  const matches = analyzed.map((d, i) => i).filter((i) =>
+    [analyzed[i].name, analyzed[i].friendly_name, analyzed[i].hostname,
+      overridden[i].owner_name].includes(wantName));
+  if (matches.length > 1) return { device: null, raw: null, ambiguous: true };
+  return at(matches.length ? matches[0] : -1);
+}
 const pub = (rec) => {
   const raw = publicRecord(rec, analyzeDevices, summarize);
-  const devices = applyConfirmations(mergePcIdentity(raw.devices, sentinelLatest(rec)), rec.manualConfirmations);
+  const detected = mergePcIdentity(raw.devices, sentinelLatest(rec));
+  const devices = applyConfirmations(
+    withOwnerOverrides(rec, detected), rec.manualConfirmations);
   const base = { ...raw, devices, sentry: summarize(devices) };
   const latest = sentinelLatest(rec);
   const history = sentinelHistory(rec);
@@ -198,6 +249,8 @@ const pub = (rec) => {
         c.verdict === "email-only" || c.verdict === "retire").length,
     }),
     scamAlerts,
+    // Owner's own labels: free and Knight alike (own data, exported).
+    deviceOverrides: cleanOverrides(rec.deviceOverrides),
     pcCensus: census,
     backupCheck: backupAssessment(latest?.deep?.backup),
     tuneupCheck: tuneupAssessment(latest?.deep?.tuneup),
@@ -844,9 +897,9 @@ export function createHandler(store, env = process.env) {
           ? analyzed.find((d) => String(d.mac || "").toLowerCase() === wantMac) || null
           : null;
         if (wantMac && !byMac) return fail(404, "device not found in your last scan");
-        const confirmedNames = new Set(analyzed
+        const confirmedNames = new Set(applyDeviceOverrides(analyzed, rec.deviceOverrides)
           .filter((d) => d.manualConfirmation)
-          .flatMap((d) => [d.name, d.friendly_name, d.hostname].filter(Boolean)));
+          .flatMap((d) => [d.name, d.friendly_name, d.hostname, d.owner_name].filter(Boolean)));
         if ((byMac && byMac.manualConfirmation) || (raw && confirmedNames.has(raw))) {
           return json({ ok: true, excluded: "owner-confirmed" });
         }
@@ -882,10 +935,11 @@ export function createHandler(store, env = process.env) {
         await rateLimit(store, `firmware-check:${sessionCode}`, 60);
         const wantMac = (cleanStr(body.mac, 40) || "").toLowerCase();
         const wantName = cleanStr(body.device, 120) || "";
-        const devices = Array.isArray(rec.devices) ? rec.devices : [];
-        const device = devices.find((d) => wantMac && String(d.mac || "").toLowerCase() === wantMac)
-          || devices.find((d) => wantName && [d.name, d.friendly_name, d.hostname].includes(wantName))
-          || null;
+        // Owner rename may be how the UI names it; the verdict still
+        // assesses the scanned record exactly as reported.
+        const found = findScannedDevice(rec, wantMac, wantName);
+        if (found.ambiguous) return fail(409, "more than one device has that name — open the exact device and try again");
+        const device = found.raw;
         if (!device) return fail(404, "device not found in your last scan");
         let result = assessFirmware(device);
         const confirmed = applyConfirmations(analyzeDevices([device]), rec.manualConfirmations)[0];
@@ -931,6 +985,83 @@ export function createHandler(store, env = process.env) {
         });
         return json({ ok: true, ...result, queued: record.status === "guidance-queued", deduped });
       }
+      if (action === "device-override" || action === "device-override-reset") {
+        // Owner rename/retype (Dec 31): free on every plan — it is
+        // the owner's own list. Session + CSRF already enforced
+        // above; stored keyed by device identity, separate from
+        // inventory, so it survives rescans. Empty name/type clears
+        // that half; reset clears both (undo to detected). Findings
+        // and firmware honesty are preserved in pub()/firmware-check.
+        await rateLimit(store, `device-override:${sessionCode}`, 120);
+        const wantMac = (cleanStr(body.mac, 40) || "").toLowerCase();
+        const wantName = cleanStr(body.device, 120) || "";
+        const found = findScannedDevice(rec, wantMac, wantName, { macStrict: true });
+        if (found.ambiguous) {
+          return fail(409, "more than one device has that name — open the exact device and try again");
+        }
+        if (action === "device-override-reset") {
+          // Reset works even if the device left the last scan: the
+          // owner can always take their label back.
+          const identity = found.device ? deviceIdentity(found.device)
+            : wantMac ? "mac:" + wantMac.replace(/[^0-9a-f]/g, "") : null;
+          if (!identity) return fail(404, "device not found in your last scan");
+          let removed = false;
+          await writeHomeMerged(store, sessionCode, rec, (latest) => {
+            const map = cleanOverrides(latest.deviceOverrides);
+            removed = identity in map;
+            delete map[identity];
+            latest.deviceOverrides = map;
+          });
+          return json({ ok: true, reset: true, removed, override: null });
+        }
+        if (!found.device) return fail(404, "device not found in your last scan");
+        const hasName = Object.hasOwn(body, "name");
+        const hasType = Object.hasOwn(body, "type");
+        if (!hasName && !hasType) return fail(400, "nothing to change");
+        let name; let type;
+        if (hasName) {
+          if (body.name === null || body.name === "") name = null;
+          else {
+            name = cleanOwnerName(body.name);
+            if (!name) return fail(400, "name must be 1–60 plain characters");
+          }
+        }
+        if (hasType) {
+          if (body.type === null || body.type === "") type = null;
+          else {
+            type = normalizeDeviceType(body.type);
+            if (!type) return fail(400, "unknown device type");
+          }
+        }
+        const device = found.device;
+        const identity = deviceIdentity(device);
+        let saved = null;
+        await writeHomeMerged(store, sessionCode, rec, (latest) => {
+          const map = cleanOverrides(latest.deviceOverrides);
+          const next = { ...(map[identity] || {}) };
+          if (hasName) { if (name) next.name = name; else delete next.name; }
+          if (hasType) { if (type) next.type = type; else delete next.type; }
+          if (!next.name && !next.type) {
+            delete map[identity];
+            saved = null;
+          } else {
+            next.at = new Date().toISOString();
+            next.source = "owner";
+            // Bind maker/model so a swapped no-MAC device cannot
+            // inherit the label (same guard as confirmations).
+            if (device.manufacturer) next.manufacturer = String(device.manufacturer).slice(0, 80);
+            else delete next.manufacturer;
+            if (device.model) next.model = String(device.model).slice(0, 120);
+            else delete next.model;
+            map[identity] = next;
+            saved = next;
+          }
+          latest.deviceOverrides = pruneOverrides(map);
+        });
+        return json({ ok: true, override: saved
+          ? { name: saved.name || null, type: saved.type || null, at: saved.at }
+          : null });
+      }
       if (action === "manual-confirm" || action === "manual-confirm-undo") {
         if (action === "manual-confirm" && !hasPaidFeatures(rec)) return planRequired();
         // Owner checked the device themselves (owner direction, Dec 30). Stored
@@ -939,10 +1070,9 @@ export function createHandler(store, env = process.env) {
         await rateLimit(store, `manual-confirm:${sessionCode}`, 60);
         const wantMac = (cleanStr(body.mac, 40) || "").toLowerCase();
         const wantName = cleanStr(body.device, 120) || "";
-        const devices = analyzeDevices(Array.isArray(rec.devices) ? rec.devices : []);
-        const device = devices.find((d) => wantMac && String(d.mac || "").toLowerCase() === wantMac)
-          || devices.find((d) => wantName && [d.name, d.friendly_name, d.hostname].includes(wantName))
-          || null;
+        const found = findScannedDevice(rec, wantMac, wantName);
+        if (found.ambiguous) return fail(409, "more than one device has that name — open the exact device and try again");
+        const device = found.device;
         if (!device) return fail(404, "device not found in your last scan");
         const identity = deviceIdentity(device);
         if (action === "manual-confirm-undo") {
