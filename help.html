@@ -1,7 +1,18 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Help me now — DeviceKnight</title>
-<meta name="description" content="Stuck, scared, or something looks wrong? Calm first steps and a real-person path from DeviceKnight.">
+<meta name="description" content="Stuck, scared, or something looks wrong? Calm first steps plus email support at support@deviceknight.com, usually within one business day during the pilot.">
+<link rel="canonical" href="https://deviceknight.com/help.html">
+<link rel="icon" type="image/png" sizes="192x192" href="/assets/favicon.png">
+<meta property="og:type" content="website"><meta property="og:site_name" content="DeviceKnight">
+<meta property="og:url" content="https://deviceknight.com/help.html"><meta property="og:title" content="Help me now — DeviceKnight">
+<meta property="og:description" content="Stuck, scared, or something looks wrong? Calm first steps plus email support at support@deviceknight.com, usually within one business day during the pilot.">
+<meta property="og:image" content="https://deviceknight.com/assets/og-image.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Help me now — DeviceKnight">
+<meta name="twitter:description" content="Stuck, scared, or something looks wrong? Calm first steps plus email support at support@deviceknight.com, usually within one business day during the pilot.">
+<meta name="twitter:image" content="https://deviceknight.com/assets/og-image.jpg">
+
 <style>
 body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0b1220;color:#eef2ff;margin:0}
 .banner{background:#f5c542;color:#0b1220;padding:10px 16px;text-align:center;font-weight:600}
@@ -23,7 +34,7 @@ textarea{width:100%;box-sizing:border-box;padding:14px;border-radius:10px;border
 <a class="wordmark" href="/">Device<span>Knight</span></a>
 <h1>Help me now</h1>
 <p><strong>Stuck, scared, or something looks wrong?</strong> Take a breath. Pick what fits below and follow the calm first steps. Nothing here asks for your password, and nothing is sent anywhere until you review it and press send yourself.</p>
-<p class="small">Honestly, during the pilot: help is these guided steps plus email support from the DeviceKnight support team at <a href="mailto:support@deviceknight.com">support@deviceknight.com</a> (or <a href="mailto:hello@deviceknight.com">hello@deviceknight.com</a>). There is no live chat, phone line, or 24/7 desk yet — a real person reads every request and replies by email, usually within one business day during the pilot. We won't pretend otherwise. If someone is threatening you or money is moving right now, call your bank and local police first.</p>
+<p class="small">Honestly, during the pilot: help is these guided steps plus email support from the DeviceKnight support at <a href="mailto:support@deviceknight.com">support@deviceknight.com</a> (or <a href="mailto:hello@deviceknight.com">hello@deviceknight.com</a>). There is no live chat, phone line, or 24/7 desk yet — a real person reads every request and replies by email, usually within one business day during the pilot. We won't pretend otherwise. If someone is threatening you or money is moving right now, call your bank and local police first.</p>
 
 <div class="card"><h2>What's happening?</h2>
 <div class="topics" id="topics"></div>
@@ -31,7 +42,7 @@ textarea{width:100%;box-sizing:border-box;padding:14px;border-radius:10px;border
 </div>
 
 <div class="card"><h2>Request remote help</h2>
-<p>Sometimes the fastest fix is a real person looking at the screen with you. During the pilot, the DeviceKnight support team handles remote-help requests personally.</p>
+<p>Sometimes the fastest fix is a real person looking at the screen with you. During the pilot, the DeviceKnight support handles remote-help requests personally.</p>
 <ul>
 <li><strong>Only with your explicit permission, each session.</strong> Nothing connects until you approve it.</li>
 <li><strong>You watch everything</strong> and can end the session anytime.</li>
@@ -72,9 +83,9 @@ const TOPICS={
   do:['Describe what you see, in your own words, in the box below.','Note when it started and whether anything changed (new device, new app, a call or email).','A screenshot of the exact wording helps — attach it in your email.'],
   dont:['Don\'t include passwords or codes. We never need them to help.']}
 };
-// Support routing: pilot requests go to the DeviceKnight support team inbox.
+// Support routing: pilot requests go to the DeviceKnight support inbox.
 // A future support partner can swap in here (address/label) without page redesign.
-const SUPPORT={email:'support@deviceknight.com',label:'DeviceKnight support team'};
+const SUPPORT={email:'support@deviceknight.com',label:'DeviceKnight support'};
 let current='other';
 const topicsEl=document.getElementById('topics'),adviceEl=document.getElementById('advice'),
  summaryEl=document.getElementById('summary'),sendBtn=document.getElementById('sendBtn');
@@ -101,7 +112,7 @@ Object.entries(TOPICS).forEach(([key,t])=>{
 });
 summaryEl.addEventListener('input',refreshMailto);
 document.getElementById('remoteBtn').addEventListener('click',()=>{
- summaryEl.value='Hi DeviceKnight support team,\n\nI would like to request remote help with: '+TOPICS[current].label+'.\n\nWhat I see: \n\nBest times to reach me by email: \n\nI understand remote help happens only with my explicit permission for that session, I can watch and end it anytime, and there is no unattended access.';
+ summaryEl.value='Hi DeviceKnight support,\n\nI would like to request remote help with: '+TOPICS[current].label+'.\n\nWhat I see: \n\nBest times to reach me by email: \n\nI understand remote help happens only with my explicit permission for that session, I can watch and end it anytime, and there is no unattended access.';
  refreshMailto();summaryEl.focus();summaryEl.scrollIntoView({behavior:'smooth',block:'center'});});
 selectTopic(new URLSearchParams(location.search).get('topic')||'other');
 </script></body></html>
