@@ -72,14 +72,24 @@ function registryRecord(scope, identities, nowMs, callSeq) {
 // Persisted known-identity history helpers (API stores this on the
 // home record). Shape: [{ identity, lastSeen }] newest last, capped,
 // entries older than the window pruned.
+const validKnownEntry = (e, nowMs, cutoff) => {
+  // Only dated object entries count: a bare string has no last-seen
+  // proof and previously refreshed itself forever, suppressing
+  // new-device alerts indefinitely; a future lastSeen did the same
+  // until that date arrived (QA pass 6). Fail visible: one re-alert.
+  const identity = e && typeof e === "object" ? e.identity : null;
+  const seen = e && typeof e === "object" ? Date.parse(e.lastSeen || "") : NaN;
+  if (typeof identity !== "string" || !identity || identity.length > 320) return null;
+  if (!Number.isFinite(seen) || seen < cutoff || seen > nowMs + 86400000) return null;
+  return [identity, seen];
+};
 export function mergeKnownIdentities(existing, devices, now = new Date()) {
   const nowMs = now instanceof Date ? now.getTime() : Number(now);
   const cutoff = nowMs - KNOWN_IDENTITY_DAYS * 86400000;
   const map = new Map();
   for (const e of Array.isArray(existing) ? existing : []) {
-    const identity = typeof e === "string" ? e : e?.identity;
-    const seen = typeof e === "string" ? nowMs : Date.parse(e?.lastSeen || "");
-    if (identity && Number.isFinite(seen) && seen >= cutoff) map.set(identity, seen);
+    const valid = validKnownEntry(e, nowMs, cutoff);
+    if (valid) map.set(valid[0], valid[1]);
   }
   for (const d of devices || []) map.set(deviceIdentity(d), nowMs);
   return [...map.entries()]
@@ -92,9 +102,8 @@ export function knownIdentitySet(existing, now = new Date()) {
   const cutoff = nowMs - KNOWN_IDENTITY_DAYS * 86400000;
   const out = new Set();
   for (const e of Array.isArray(existing) ? existing : []) {
-    const identity = typeof e === "string" ? e : e?.identity;
-    const seen = typeof e === "string" ? nowMs : Date.parse(e?.lastSeen || "");
-    if (identity && Number.isFinite(seen) && seen >= cutoff) out.add(identity);
+    const valid = validKnownEntry(e, nowMs, cutoff);
+    if (valid) out.add(valid[0]);
   }
   return out;
 }
@@ -147,14 +156,16 @@ export function diffDevices(previous, next, { now = new Date(), baseline = false
     const prevFw = new Set(beforeGroup.map(firmwareOf));
     const currFw = [...new Set(group.map(firmwareOf))];
     const changedTo = currFw.find((fw) => !prevFw.has(fw));
-    if (changedTo !== undefined || currFw.length !== prevFw.size) {
-      const from = firmwareOf(before);
+    const goneFw = [...prevFw].find((fw) => !currFw.includes(fw));
+    // Sets differ in either direction = observed change, including a
+    // duplicate record's firmware value disappearing (QA pass 6:
+    // prev {1.0,2.0} -> curr {1.0} previously emitted nothing).
+    if (changedTo !== undefined || goneFw !== undefined) {
+      const from = goneFw !== undefined ? goneFw : firmwareOf(before);
       const to = changedTo !== undefined ? changedTo : currFw[0];
-      if (from !== to || changedTo !== undefined) {
-        events.push({ id: eventId(), type: "firmware-changed", at, identity,
-          name: displayName(d), mac: String(d.mac || ""), ip: String(d.ip || d.address || ""),
-          from: from || "not reported", to: to || "not reported", acknowledged: true });
-      }
+      events.push({ id: eventId(), type: "firmware-changed", at, identity,
+        name: displayName(d), mac: String(d.mac || ""), ip: String(d.ip || d.address || ""),
+        from: from || "not reported", to: to || "not reported", acknowledged: true });
     }
   }
   for (const [identity, group] of prev) {
@@ -180,13 +191,13 @@ const withinDays = (iso, now, days) => {
 // Honest 30-day proof: counts of observed facts only.
 export function proofReport(rec, analyzedDevices, now = Date.now()) {
   const history = (Array.isArray(rec?.scanHistory) ? rec.scanHistory : [])
-    .filter((s) => withinDays(s.at, now, 30));
+    .filter((s) => withinDays(s?.at, now, 30));
   const events = (Array.isArray(rec?.changeEvents) ? rec.changeEvents : [])
-    .filter((e) => withinDays(e.at, now, 30));
+    .filter((e) => withinDays(e?.at, now, 30));
   const guidance = (Array.isArray(rec?.updateRequests) ? rec.updateRequests : [])
-    .filter((r) => withinDays(r.requested, now, 30));
+    .filter((r) => withinDays(r?.requested, now, 30));
   const fwChecks = (Array.isArray(rec?.firmwareChecks) ? rec.firmwareChecks : [])
-    .filter((c) => withinDays(c.checkedAt, now, 30));
+    .filter((c) => withinDays(c?.checkedAt, now, 30));
   const devices = analyzedDevices || [];
   const needingAttention = devices.filter((d) => d.status === "orange" || d.status === "red").length;
   const firstRisk = history.length ? Number(history[0].needingAttention) : null;
@@ -200,7 +211,7 @@ export function proofReport(rec, analyzedDevices, now = Date.now()) {
     guidanceRequested: guidance.length,
     // Owner confirmations counted separately — never updates applied.
     ownerConfirmations: (Array.isArray(rec?.confirmationLog) ? rec.confirmationLog : [])
-      .filter((c) => withinDays(c.at, now, 30)).length,
+      .filter((c) => withinDays(c?.at, now, 30)).length,
     firmwareChecks: fwChecks.length,
     deepThreatChecks: (Array.isArray(rec?.sentinelReports) ? rec.sentinelReports : [])
       .filter((r) => r?.schemaVersion >= 3 && withinDays(r.receivedAt || r.scannedAtUtc, now, 30)).length,
@@ -208,7 +219,7 @@ export function proofReport(rec, analyzedDevices, now = Date.now()) {
     firewallFixesApplied: (Array.isArray(rec?.firewallFixLog) ? rec.firewallFixLog : [])
       .filter((f) => f?.result === "applied" && withinDays(f.at, now, 30)).length,
     defenderScansRun: (Array.isArray(rec?.defenderScanLog) ? rec.defenderScanLog : [])
-      .filter((s) => withinDays(s.at, now, 30)).length,
+      .filter((s) => withinDays(s?.at, now, 30)).length,
     needingAttentionNow: needingAttention,
     needingAttentionAtWindowStart: Number.isFinite(firstRisk) ? firstRisk : null,
     // Net change only — never "risks closed by us" without evidence.
