@@ -41,9 +41,9 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{border-bottom:1px
 @media(max-width:560px){.actions,.profiles{grid-template-columns:1fr}h1{font-size:30px}}
 @media(min-width:1024px){.wrap{max-width:920px;padding:36px 28px 72px}h1{font-size:44px}p,li{font-size:17.5px}.card{padding:30px}.small{font-size:15px}.wordmark{font-size:23px}.cat{font-size:23px}table{font-size:16.5px}.score{font-size:36px}}
 @media(min-width:1440px){.wrap{max-width:1020px}h1{font-size:50px}p,li{font-size:18.5px}.card{padding:36px}table{font-size:17.5px}}
-</style></head><body>
+</style><style>:focus-visible{outline:3px solid #f5c542;outline-offset:3px}.skip-link{position:absolute;left:16px;top:-80px;z-index:99;background:#f5c542;color:#111827;font-weight:800;padding:12px 18px;border-radius:0 0 12px 12px}.skip-link:focus{top:0}.dk-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0}.dk-toolbar select{background:#0b1220;color:#eef2ff;border:1px solid #3a4d75;border-radius:10px;padding:12px;font-size:16px;min-height:48px}.dk-btn{background:#243454;color:#eef2ff;border:1px solid #3a4d75;border-radius:999px;padding:11px 16px;font-weight:700;cursor:pointer;min-height:44px}.dk-status{color:#aebbd6}@media print{.dk-toolbar,.skip-link{display:none!important}body{background:#fff!important;color:#111!important}}</style></head><body><a class="skip-link" href="#main">Skip to main content</a>
 <div class="banner">Pilot phase — free scan and Founding 50 only. Paid plans are not available until launch.</div>
-<div class="wrap">
+<div class="wrap" id="main" role="main">
 <a class="wordmark" href="/">Device<span>Knight</span></a>
 <h1>Cloak privacy checkup</h1>
 <p>Cloak is a <strong>privacy companion for your own phone</strong> — not a cloaking device, not a shield, and not a malware scanner. It guides you through camera, microphone, location, tracking, network and surroundings settings your phone already has, and shows plainly what you reviewed, what your phone reports, and what remains unknown. A <strong>Knight plan feature</strong>, free for the Founding 50 during the pilot; paid plans are not available until launch and no price is set yet. The checkup itself needs <strong>no account and no sign-in</strong>, and nothing is synced anywhere.</p>
@@ -76,6 +76,9 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{border-bottom:1px
 <button id="tab-android" role="tab" aria-selected="false" type="button">Android</button>
 </div>
 <p class="small">Work down the list on your phone. For each item, follow the tap path, then mark <strong>I reviewed it</strong>, <strong>Needs attention</strong>, or <strong>Unavailable on my phone</strong>. Menu names vary by version — if a path looks different, search Settings for the bold words. Progress is kept separately for iPhone and Android.</p>
+<div class="dk-toolbar"><label for="cloakFilter">Show</label><select id="cloakFilter"><option value="all">All checks</option><option value="todo">Not reviewed yet</option><option value="attention">Needs attention</option></select>
+<button class="dk-btn" id="cloakCopy" type="button">Copy my summary</button><button class="dk-btn" type="button" data-print>Print checkup + restore list</button>
+<span class="dk-status">Summary copies only what you marked — nothing is sent anywhere.</span></div>
 <div id="checks"></div>
 </div>
 
@@ -204,4 +207,7 @@ document.getElementById('tab-android').addEventListener('click',()=>setPlatform(
 ['everyday','private','travel'].forEach(k=>document.getElementById('profile-'+k).addEventListener('click',()=>setProfile(k)));
 document.getElementById('resetBtn').addEventListener('click',()=>{answers.ios={};answers.android={};renderChecks();renderScore();});
 setProfile('everyday');renderChecks();renderScore();
-</script></body></html>
+</script><script>(function(){var f=document.getElementById("cloakFilter");function apply(){if(!f)return;var v=f.value;document.querySelectorAll("#checks .check").forEach(function(box){var p=box.querySelector('button[aria-pressed="true"]');var st=p?p.textContent.trim():"Not reviewed";box.hidden=!(v==="all"||(v==="attention"&&st==="Needs attention")||(v==="todo"&&st==="Not reviewed"));});}
+if(f){f.addEventListener("change",apply);new MutationObserver(apply).observe(document.getElementById("checks"),{childList:true,subtree:true,attributes:true,attributeFilter:["aria-pressed"]});}
+var c=document.getElementById("cloakCopy");if(c)c.addEventListener("click",function(){var lines=["DeviceKnight Cloak review (self-attestation, not verified settings)"];document.querySelectorAll("#checks .check").forEach(function(box){var t=box.querySelector("h3");var p=box.querySelector('button[aria-pressed="true"]');lines.push("- "+(t?t.textContent.trim():"Check")+": "+(p?p.textContent.trim():"Not reviewed"));});function done(){c.textContent="Copied summary";setTimeout(function(){c.textContent="Copy my summary";},3000);}if(navigator.clipboard)navigator.clipboard.writeText(lines.join("\n")).then(done,done);else done();});
+document.querySelectorAll("[data-print]").forEach(function(b){b.addEventListener("click",function(){window.print();});});})();</script></body></html>

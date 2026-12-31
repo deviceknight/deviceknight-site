@@ -2,6 +2,21 @@
 <style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0b1220;color:#eef2ff;margin:0;padding:24px}.wrap{max-width:680px;margin:40px auto}.card{background:#141d31;border:1px solid #2a3a5c;border-radius:18px;padding:28px}h1{font-size:32px;margin:0 0 10px}h2{margin-top:0}p{line-height:1.55;color:#c7d2ea}label{display:block;margin:16px 0 6px;font-weight:650}input{width:100%;box-sizing:border-box;padding:14px;border-radius:10px;border:1px solid #3a4d75;background:#0b1220;color:white;font-size:17px}button,.download{display:block;width:100%;box-sizing:border-box;text-align:center;margin-top:20px;padding:16px;border:0;border-radius:12px;background:#f5c542;color:#111827;font-size:18px;font-weight:800;cursor:pointer;text-decoration:none}.secondary{background:#243454;color:#eef2ff;font-size:16px}.steps{background:#0b1220;border-radius:12px;padding:6px 20px;margin:20px 0}.steps li{margin:14px 0;line-height:1.5}.warn{border-left:4px solid #f5c542;padding-left:14px}.small{font-size:14px;color:#93a4c4}.device{display:flex;gap:14px;align-items:stretch;padding:14px 0;border-bottom:1px solid #2a3a5c}.bar{width:8px;border-radius:99px;flex:none}.bar.green{background:#34d399}.bar.orange{background:#fb923c}.bar.red{background:#f87171}.pill{margin-left:auto;flex:none;font-weight:800;font-size:13px;padding:4px 10px;border-radius:999px;height:fit-content}.pill.green{background:rgba(52,211,153,.15);color:#6ee7a8}.pill.orange{background:rgba(251,146,60,.15);color:#fdba74}.pill.red{background:rgba(248,113,113,.15);color:#fca5a5}.upd{margin-left:10px;flex:none;width:auto;padding:8px 14px;font-size:14px;border-radius:999px}.upd:disabled{opacity:.6}.detail{display:none;width:100%;background:#0b1220;border:1px solid #2a3a5c;border-radius:12px;padding:14px;margin-top:10px}.detail.open{display:block}.detail div{display:flex;justify-content:space-between;gap:16px;padding:6px 0;border-bottom:1px solid #1c2947}.detail span{color:#93a4c4}.device{flex-wrap:wrap;cursor:pointer}.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:16px 0}.sum{background:#0b1220;border:1px solid #2a3a5c;border-radius:12px;padding:12px;text-align:center}.sum b{font-size:26px;display:block}.error{color:#fda4af}textarea{width:100%;box-sizing:border-box;padding:14px;border-radius:10px;border:1px solid #3a4d75;background:#0b1220;color:white;font-size:14px;font-family:ui-monospace,monospace}.bar.gray{background:#64748b}details{margin-top:28px;border-top:1px solid #2a3a5c;padding-top:18px}summary{cursor:pointer;font-weight:700;font-size:17px;padding:8px 0}.big{font-size:22px;padding:22px}.note{font-size:14px;color:#93a4c4;font-weight:400}.pill.gray{background:rgba(148,163,184,.15);color:#cbd5e1}.attention{background:rgba(245,197,66,.08);border-radius:12px;padding-left:10px;padding-right:10px}#updatesBox{border:1px solid #f5c542;border-radius:14px;padding:16px;margin:16px 0}#changesBox{border:1px solid #f87171;border-radius:14px;padding:16px;margin:16px 0}#proofBox{border:1px solid #2a3a5c;border-radius:14px;padding:16px;margin:16px 0}#helpBox{border:1px solid #f5c542;border-radius:14px;padding:16px;margin:16px 0}.helpLink{display:inline-block;margin-top:12px;font-weight:800;color:#f5c542}#pcBox{border:1px solid #2a3a5c;border-radius:14px;padding:16px;margin:16px 0}.pcgroup{margin:18px 0 6px;font-size:17px}#deviceDetail{border:1px solid #f5c542;border-radius:14px;padding:18px;margin:16px 0}.kv{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:1px solid #1c2947}.kv span{color:#93a4c4}.fwbox{background:#0b1220;border:1px solid #2a3a5c;border-radius:12px;padding:14px;margin:14px 0}.chev{margin-left:8px;color:#93a4c4;font-weight:800}@media(min-width:1024px){body{font-size:17px;padding:32px}.wrap{max-width:880px;margin:48px auto}.card{padding:38px}h1{font-size:40px}h2{font-size:28px}button,.download{font-size:19px;padding:18px}.big{font-size:24px;padding:24px}.small,.note{font-size:15px}summary{font-size:19px}.sum b{font-size:30px}.pcgroup{font-size:19px}}
 @media(min-width:1440px){body{font-size:18px}.wrap{max-width:960px}.card{padding:44px}h1{font-size:46px}h2{font-size:31px}button,.download{font-size:20px}.big{font-size:26px}}
 .togglePw{width:auto;display:inline-block;padding:8px 14px;font-size:14px;margin-top:8px}.hint{color:#f5c542;min-height:1em}.banner{border:1px solid #f5c542;background:rgba(245,197,66,.1);border-radius:12px;padding:14px 16px;margin:16px 0;line-height:1.55;color:#eef2ff}#handoffBox{border:1px solid #f5c542;border-radius:14px;padding:18px;margin:16px 0}#handoffBox ol,#scanLadder ol{line-height:1.6;color:#c7d2ea}#scanProgressBox{border:1px solid #2a3a5c;border-radius:14px;padding:16px;margin:16px 0}.progress{list-style:none;padding:0;margin:10px 0}.progress li{padding:8px 0 8px 14px;border-left:4px solid #3a4d75;color:#93a4c4;line-height:1.5}.progress li.done{border-left-color:#34d399;color:#eef2ff}.progress li.current{border-left-color:#f5c542;color:#eef2ff;font-weight:650}
+#deviceControls{border:1px solid #2a3a5c;border-radius:14px;padding:16px;margin:16px 0}
+#deviceControls .ctlRow{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+#deviceControls .ctl{flex:1 1 160px}#deviceControls label{margin:8px 0 4px;font-size:14px}
+#deviceControls select{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #3a4d75;background:#0b1220;color:white;font-size:16px}
+#deviceControls .checkCtl{flex:0 1 auto;display:flex;align-items:center;gap:8px;padding:12px 0}
+#deviceControls .checkCtl input{width:auto}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.chip{width:auto;margin:0;padding:8px 14px;font-size:14px;border-radius:999px;background:#243454;color:#eef2ff}
+.chip[aria-pressed="true"]{background:#f5c542;color:#111827}
+.chip.attn{border:1px solid #fb923c}
+.groupHead{display:flex;align-items:baseline;gap:10px;margin:22px 0 2px}
+.groupHead h3{margin:0;font-size:19px}
+.device:focus-visible,.chip:focus-visible{outline:3px solid #f5c542;outline-offset:2px}
+.editBox{background:#0b1220;border:1px solid #2a3a5c;border-radius:12px;padding:14px;margin:14px 0}
+.editBox select{width:100%;box-sizing:border-box;padding:14px;border-radius:10px;border:1px solid #3a4d75;background:#141d31;color:white;font-size:17px}
 </style></head>
 <body><div style="background:#f5c542;color:#0b1220;padding:10px 16px;text-align:center;font-weight:600">Pilot phase — free scan and Founding 50 only. Paid plans are not available until launch.</div><main class="wrap"><p class="banner" id="sessionBanner" role="alert" style="display:none"></p>
 <section class="card" id="register"><h1>Sign in</h1><p>Use the email and password you registered with.</p>
@@ -70,6 +85,21 @@
 <p id="status">Waiting for your first scan…</p><div class="summary" id="summary"></div>
 <div id="updatesBox" style="display:none"><h2>Devices needing attention</h2><p id="updatesMsg"></p><button id="updatesAllBtn">Request update guidance for all</button><p class="small">DeviceKnight queues plain-English steps for each maker's own app or settings. Nothing is updated automatically, and a device is only counted fixed after a new scan confirms it.</p></div>
 <div id="changesBox" style="display:none"><h2>What’s changed</h2><div id="changesList"></div></div>
+<div id="deviceControls" style="display:none"><h2>Your devices</h2>
+<div class="ctlRow">
+<div class="ctl" style="flex:2 1 220px"><label for="deviceSearch">Search devices</label><input id="deviceSearch" type="search" placeholder="Name, maker, model, IP or MAC" autocomplete="off"></div>
+<div class="ctl"><label for="deviceTypeFilter">Type</label><select id="deviceTypeFilter"><option value="all">All types</option></select></div>
+<div class="ctl" id="statusFilterCtl"><label for="deviceStatusFilter">Status</label><select id="deviceStatusFilter">
+<option value="all">All statuses</option><option value="attention">Needs attention</option>
+<option value="red">At risk</option><option value="orange">Review</option><option value="green">Good</option></select></div>
+<div class="ctl"><label for="deviceSort">Sort by</label><select id="deviceSort">
+<option value="attention">Needs attention first</option><option value="type">Type</option>
+<option value="name">Name A–Z</option><option value="seen">Last seen (newest)</option></select></div>
+<label class="checkCtl" for="deviceGroup"><input id="deviceGroup" type="checkbox" checked> Group by type</label>
+</div>
+<div class="chips" id="deviceChips" role="group" aria-label="Device groups"></div>
+<p class="small" id="deviceCount" aria-live="polite"></p>
+<p class="small">Tap any device to rename it or set its type — your name for it, saved on your dashboard and kept across scans. Renaming is free; it never hides a risk finding.</p></div>
 <div id="devices"></div>
 <div id="deviceDetail" style="display:none"></div>
 <div id="scamBox" style="display:none;border:2px solid #f87171;border-radius:14px;padding:16px;margin:16px 0"><h2>⚠ Scam guard alert</h2><div id="scamList"></div></div>
@@ -88,6 +118,7 @@ const $=id=>document.getElementById(id);
 const api=async(body)=>{try{return await fetch('/.netlify/functions/api',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-deviceknight':'1'},body:JSON.stringify(body)});}catch(e){return{ok:false,status:0,json:async()=>({})};}};
 let downloadName='';let lastDevices=[];let selectedKey='';let lastScanAt='';let fwResults={};let guidanceQueued=new Set();let scrolledUpdates=false;
 let detailSig='';let confirmOpenKey='';let confirmFwValue=null;let pollSeq=0;let pollTimer=null;
+let editOpenKey='';let editNameValue=null;let editTypeValue=null;let editMsg='';
 let downloadClickedAt=0;let noScanSince=0;let pollFailures=0;let hadSession=false;let sessionExpired=false;let pcOverride=false;let progressSig='';
 try{downloadClickedAt=Number(localStorage.getItem('dkDownloadAt'))||0;pcOverride=sessionStorage.getItem('dkOnPc')==='1';}catch(e){}
 let defenderScanQueued=false;let firewallFixQueue=[];let firewallFixLog=[];let scamAlerts=[];let pcCensus=[];let backupCheck=null;let tuneupCheck=null;let tuneupFixQueue=[];let tuneupFixLog=[];let tuneupConfirmKey='';let fwConfirmKey='';let lastPcReport=null;let plan='pilot';let attention={needingAttention:0,pcWorthALook:null,changes:0};
@@ -150,7 +181,8 @@ async function reg(){if(authBusy)return;$('error').textContent='';
  if(d.duplicateHint){$('error').textContent=d.message||'If you already have an account with this email, sign in above. Forgot your password? Email support@deviceknight.com — password-reset email is not switched on yet, so no email is on its way.';return}
  if(d.pendingVerification){$('error').textContent='We cannot finish that here. If you already have an account with this email, sign in above with your email and password. If this email is new: verification email is not switched on yet during the pilot, so no email is on its way — email support@deviceknight.com from that address and we will help you get set up. We would rather tell you plainly than leave you watching an inbox.';return}
  show(d);}
-function friendlyName(x){let raw=String(x.friendly_name||x.name||x.hostname||'');
+function friendlyName(x){if(x.owner_name)return String(x.owner_name);
+ let raw=String(x.friendly_name||x.name||x.hostname||'');
  if(/^54:E0:19/i.test(String(x.mac||'')))return 'Ring device';
  if(/mysimplelink/i.test(raw))return 'Smart device (SimpleLink)';
  if(/SIP-T53W/i.test(raw))return 'Yealink desk phone';
@@ -163,35 +195,172 @@ function friendlyName(x){let raw=String(x.friendly_name||x.name||x.hostname||'')
  if(/^DESKTOP-/i.test(raw))return 'Windows desktop';
  if(/^attlocal/i.test(raw))return 'AT&T gateway';
  return raw.replace(/\.attlocal\.net$/i,'').replace(/\.local$/i,'')||x.device_type||x.type||'Device';}
+function detectedName(x){const keep=x.owner_name;const copy={...x};delete copy.owner_name;return friendlyName(copy);}
 function deviceSubtitle(x){let maker=x.manufacturer||x.vendor||'';
  if(/^at&t gateway$/i.test(maker)&&!/router|gateway/i.test(String(x.device_type||x.type||'')))maker='';
- return [maker,x.model,x.ip||x.address,x.mac].filter(Boolean).join(' · ');}
+ return [x.device_type||x.type,maker,x.model,x.ip||x.address,x.mac].filter(Boolean).join(' · ');}
 function confirmedLine(x){return x.manualConfirmation?'Confirmed by you '+new Date(x.manualConfirmation.at).toLocaleDateString():'';}
 function el(tag,cls,text){let e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
+
+// --- Device list view: search / filter / sort / group (Dec 31) ---
+// Pure functions (no DOM) so tests can extract and run them.
+// Free accounts never filter/sort by status: which devices need
+// attention is Knight detail, and a status filter would leak it.
+const DEVICE_CATEGORIES=[['network','Routers & Wi-Fi'],['phones','Phones & tablets'],
+['computers','Computers & laptops'],['cameras','Cameras & doorbells'],
+['tvs','TVs & streaming'],['printers','Printers'],['smart-home','Smart home'],
+['storage','Storage'],['gaming','Gaming'],['other','Other'],
+['unknown','Unknown — needs identifying']];
+const CATEGORY_ORDER=Object.fromEntries(DEVICE_CATEGORIES.map(([id],i)=>[id,i]));
+const CATEGORY_LABELS=Object.fromEntries(DEVICE_CATEGORIES);
+const OWNER_TYPES=['Phone / tablet / wearable','Laptop','Computer','Camera / doorbell',
+'TV / streaming','Printer','Router / network gear','Mesh Wi-Fi node','Smart home / IoT',
+'NAS / storage','Gaming / console','Desk phone','Other','Unknown'];
+function categoryOf(x){if(x.device_category&&CATEGORY_LABELS[x.device_category])return x.device_category;
+ const t=String(x.device_type||x.type||'').toLowerCase();
+ if(/router|gateway|mesh|wi-?fi|network/.test(t))return'network';
+ if(/camera|doorbell|dvr|nvr/.test(t))return'cameras';
+ if(/printer/.test(t))return'printers';
+ if(/tv|stream|roku/.test(t))return'tvs';
+ if(/phone|tablet|wearable/.test(t))return'phones';
+ if(/computer|laptop|desktop/.test(t))return'computers';
+ if(/nas|storage/.test(t))return'storage';
+ if(/gaming|console/.test(t))return'gaming';
+ if(/smart|iot/.test(t))return'smart-home';
+ if(t==='other')return'other';
+ return'unknown';}
+function deviceSearchText(x){return [x.owner_name,x.friendly_name,x.name,x.hostname,
+ x.manufacturer,x.vendor,x.model,x.device_type,x.type,x.detected_type,
+ CATEGORY_LABELS[categoryOf(x)],x.ip,x.address,x.mac,
+ String(x.mac||'').replace(/[^0-9a-f]/gi,'')].filter(Boolean).join(' ').toLowerCase();}
+function filterDevices(list,view,free){
+ const q=String(view.q||'').trim().toLowerCase().replace(/[^0-9a-z .@'-]/g,'');
+ const qMac=q.replace(/[^0-9a-f]/g,'');
+ return (list||[]).filter(x=>{
+  if(view.category&&view.category!=='all'&&categoryOf(x)!==view.category)return false;
+  if(!free&&view.status&&view.status!=='all'){
+   if(view.status==='attention'){if(x.status!=='orange'&&x.status!=='red')return false;}
+   else if(x.status!==view.status)return false;}
+  if(q){const hay=deviceSearchText(x);
+   if(!hay.includes(q)&&!(qMac.length>=4&&hay.includes(qMac)))return false;}
+  return true;});}
+const STATUS_RANK={red:0,orange:1,green:2};
+function sortDevices(list,view,free){
+ const sort=free&&view.sort==='attention'?'type':(view.sort||'attention');
+ const byName=(a,b)=>String(a.owner_name||a.friendly_name||a.name||'')
+  .localeCompare(String(b.owner_name||b.friendly_name||b.name||''),undefined,{sensitivity:'base'});
+ const seen=x=>Date.parse(x.last_seen||'')||0;
+ return [...(list||[])].sort((a,b)=>{
+  if(sort==='name')return byName(a,b);
+  if(sort==='seen')return seen(b)-seen(a)||byName(a,b);
+  if(sort==='type')return (CATEGORY_ORDER[categoryOf(a)]-CATEGORY_ORDER[categoryOf(b)])||byName(a,b);
+  return ((STATUS_RANK[a.status]??3)-(STATUS_RANK[b.status]??3))||byName(a,b);});}
+function groupDevices(list){
+ const groups=new Map();
+ (list||[]).forEach(x=>{const id=categoryOf(x);
+  if(!groups.has(id))groups.set(id,[]);groups.get(id).push(x);});
+ return [...groups.entries()]
+  .sort((a,b)=>CATEGORY_ORDER[a[0]]-CATEGORY_ORDER[b[0]])
+  .map(([id,devices])=>({id,label:CATEGORY_LABELS[id],devices,
+   attention:devices.filter(x=>x.status==='orange'||x.status==='red').length}));}
+let deviceView={q:'',category:'all',status:'all',sort:'attention',group:true};
+try{const saved=JSON.parse(localStorage.getItem('dkDeviceView')||'null');
+ if(saved&&typeof saved==='object')deviceView={...deviceView,...saved};}catch(e){}
+function saveDeviceView(){try{localStorage.setItem('dkDeviceView',JSON.stringify(deviceView));}catch(e){}}
 let lastListSig='';
 function render(list){lastDevices=list;
- const listSig=JSON.stringify([plan,attention,location.hash,[...guidanceQueued].sort(),list]);
+ const free=isFree();
+ const listSig=JSON.stringify([plan,attention,location.hash,[...guidanceQueued].sort(),deviceView,list]);
  if(listSig===lastListSig)return;lastListSig=listSig;
  const counts={green:0,orange:0,red:0};
  list.forEach(x=>counts[x.status in counts?x.status:'green']++);
  const sum=$('summary');sum.replaceChildren();
- const tiles=isFree()?[['Devices',list.length,''],['Worth a look',attention.needingAttention||0,'#fdba74']]
+ const tiles=free?[['Devices',list.length,''],['Worth a look',attention.needingAttention||0,'#fdba74']]
   :[['Devices',list.length,''],['Good',counts.green,'#6ee7a8'],['Review',counts.orange,'#fdba74'],['At risk',counts.red,'#fca5a5']];
  tiles
  .forEach(([label,n,color])=>{let d=el('div','sum');let b=el('b','',String(n));if(color)b.style.color=color;d.append(b,document.createTextNode(label));sum.append(d);});
+ // Controls: static inputs (poll never rebuilds them, typed search
+ // survives); only chips/count/type-options refresh here.
+ const controls=$('deviceControls');
+ controls.style.display=list.length?'block':'none';
+ $('statusFilterCtl').style.display=free?'none':'';
+ const sortSel=$('deviceSort');
+ [...sortSel.options].forEach(o=>{if(o.value==='attention')o.disabled=free;});
+ if(free&&deviceView.sort==='attention')sortSel.value='type';
+ const groupsAll=groupDevices(list);
+ const typeSel=$('deviceTypeFilter');
+ const typeSig=groupsAll.map(g=>g.id+':'+g.devices.length).join('|');
+ if(typeSel.dataset.sig!==typeSig){typeSel.dataset.sig=typeSig;
+  typeSel.replaceChildren();
+  const allOpt=document.createElement('option');allOpt.value='all';
+  allOpt.textContent='All types ('+list.length+')';typeSel.append(allOpt);
+  groupsAll.forEach(g=>{const o=document.createElement('option');o.value=g.id;
+   o.textContent=g.label+' ('+g.devices.length+')';typeSel.append(o);});
+  if(!groupsAll.some(g=>g.id===deviceView.category))deviceView.category='all';
+  typeSel.value=deviceView.category;}
+ const chips=$('deviceChips');chips.replaceChildren();
+ const chip=(label,pressed,fn,cls)=>{const b=el('button','chip'+(cls?' '+cls:''),label);
+  b.type='button';b.setAttribute('aria-pressed',String(Boolean(pressed)));
+  b.addEventListener('click',fn);chips.append(b);return b;};
+ chip('All devices ('+list.length+')',deviceView.category==='all'&&deviceView.status==='all',
+  ()=>{deviceView.category='all';deviceView.status='all';syncDeviceControls();render(lastDevices);});
+ if(!free){const attn=counts.orange+counts.red;
+  chip('Needs attention ('+attn+')',deviceView.status==='attention',
+   ()=>{deviceView.status=deviceView.status==='attention'?'all':'attention';
+    syncDeviceControls();render(lastDevices);},'attn');}
+ groupsAll.forEach(g=>chip(g.label+' ('+g.devices.length+')',
+  deviceView.category===g.id,
+  ()=>{deviceView.category=deviceView.category===g.id?'all':g.id;
+   syncDeviceControls();render(lastDevices);}));
+ const visible=sortDevices(filterDevices(list,deviceView,free),deviceView,free);
+ $('deviceCount').textContent=list.length?
+  'Showing '+visible.length+' of '+list.length+' device(s)'+
+  (visible.length!==list.length?' — filters are on.':''):'';
  const wrap=$('devices');wrap.replaceChildren();
- list.forEach(x=>{
-  const st=isFree()?['gray','Knight']:x.status==='red'?['red','At risk']:x.status==='orange'?['orange','Review']:['green','Good'];
+ if(list.length&&!visible.length){
+  wrap.append(el('p','','No devices match that search/filter.'));
+  const clear=el('button','secondary','Clear search and filters');
+  clear.addEventListener('click',()=>{deviceView={...deviceView,q:'',category:'all',status:'all'};
+   syncDeviceControls();render(lastDevices);$('deviceSearch').focus();});
+  wrap.append(clear);}
+ const rowFor=x=>{
+  const st=free?['gray','Knight']:x.status==='red'?['red','At risk']:x.status==='orange'?['orange','Review']:['green','Good'];
   const name=friendlyName(x);
-  const row=el('div','device'+(st[0]!=='green'&&location.hash==='#updates'?' attention':''));row.append(el('span','bar '+st[0]));
+  const row=el('div','device'+(st[0]!=='green'&&location.hash==='#updates'?' attention':''));
+  row.tabIndex=0;row.setAttribute('role','button');
+  row.setAttribute('aria-label','Open '+name);
+  row.append(el('span','bar '+st[0]));
+  const detected=x.owner_name?detectedName(x):'';
   const main=el('div');main.append(el('b','',name),document.createElement('br'),
-    el('span','small',deviceSubtitle(x)+(confirmedLine(x)?' · '+confirmedLine(x):'')));
+    el('span','small',deviceSubtitle(x)+
+     (detected&&detected!==name?' · detected as '+detected:'')+
+     (x.owner_type?' · type set by you':'')+
+     (x.owner_override_stale?' · your earlier label no longer matches this device — tap to review':'')+
+     (confirmedLine(x)?' · '+confirmedLine(x):'')));
   row.append(main,el('span','pill '+st[0],st[1]),el('span','chev','›'));
-  if(!isFree()&&st[0]!=='green'){const queued=guidanceQueued.has(deviceKey(x));const btn=el('button','upd',queued?'Guidance queued ✓':'Update guidance');btn.disabled=queued;
+  if(!free&&st[0]!=='green'){const queued=guidanceQueued.has(deviceKey(x));const btn=el('button','upd',queued?'Guidance queued ✓':'Update guidance');btn.disabled=queued;
     btn.addEventListener('click',ev=>{ev.stopPropagation();reqUpdate(btn,name,deviceKey(x),x.mac||'');});row.append(btn);}
-  row.title=isFree()?'Tap to see this device':'Tap to see this device and check its firmware';
+  row.title=free?'Tap to see, rename, or retype this device':'Tap to see this device, rename/retype it, and check its firmware';
   row.addEventListener('click',()=>openDevice(x));
-  wrap.append(row);});renderUpdates(list);}
+  row.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();openDevice(x);}});
+  return row;};
+ if(deviceView.group&&visible.length){
+  groupDevices(visible).forEach(g=>{
+   const head=el('div','groupHead');
+   head.append(el('h3','',g.label),
+    el('span','small',g.devices.length+' device(s)'+
+     (!free&&g.attention?' · '+g.attention+' need attention':'')));
+   wrap.append(head);
+   g.devices.forEach(x=>wrap.append(rowFor(x)));});
+ }else visible.forEach(x=>wrap.append(rowFor(x)));
+ renderUpdates(list);}
+function syncDeviceControls(){
+ $('deviceSearch').value=deviceView.q||'';
+ $('deviceTypeFilter').value=deviceView.category||'all';
+ $('deviceStatusFilter').value=deviceView.status||'all';
+ $('deviceSort').value=isFree()&&deviceView.sort==='attention'?'type':(deviceView.sort||'attention');
+ $('deviceGroup').checked=Boolean(deviceView.group);
+ saveDeviceView();}
 function renderUpdates(list){if(isFree()){const box=$('updatesBox');const n=attention.needingAttention||0;
  if(!list.length){box.style.display='none';return}box.style.display='block';
  $('updatesMsg').textContent=n?n+' device(s) need attention — Knight shows what and fixes it. A count by itself does not mean anything is wrong today; it usually means an update or a setting is worth a look. Plain steps you can take either way: let TVs, printers, and smart devices install the updates their own apps offer, keep your router updated, and if you ever see a device you do not recognize, change your Wi-Fi password. '+UPGRADE:'Your scan is complete. Knight adds per-device status, fixes, PC check detail, alerts, and proof. '+UPGRADE;
@@ -617,8 +786,8 @@ function renderProof(proof){
  if(proof.attentionNetChange!==null&&proof.attentionNetChange!==undefined)
   rows.push(['Change in devices needing attention (30 days)',(proof.attentionNetChange>0?'+':'')+proof.attentionNetChange]);
  rows.forEach(([k,v])=>list.append(kv(k,String(v))));}
-function deviceKey(x){return String(x.mac||friendlyName(x)).toLowerCase();}
-function whatIsIt(x){const t=String(x.type||x.device_type||'');if(t)return t;
+function deviceKey(x){return String(x.mac||((x.ip||x.address||'')+'|'+detectedName(x))).toLowerCase();}
+function whatIsIt(x){const t=String(x.device_type||x.type||'');if(t)return t;
  const n=friendlyName(x);
  if(/router|gateway|mesh/i.test(n))return'Network equipment — it carries your home internet/Wi-Fi.';
  if(/phone/i.test(n))return'Desk phone on your network.';
@@ -632,20 +801,84 @@ const PROBE_LABELS={'ssdp':'device description','mdns':'network advertisement','
 function firmwareFoundBy(x){const src=x.firmware_source||x.firmwareSource;
  if(!(x.firmware||x.firmwareVersion))return'Not reported by this device';
  return PROBE_LABELS[src]||'scan';}
-function deviceSig(x){return JSON.stringify([x.status,x.findings||[],x.manualConfirmation||null,x.manualConfirmationExpired||null,x.firmware||x.firmwareVersion||'',x.model||'',x.manufacturer||x.vendor||'',x.name||'',x.friendly_name||'',x.ip||x.address||'',x.serial||x.serialNumber||'',x.operatingSystem||'',x.type||x.device_type||'',x.last_seen||'']);}
+function deviceSig(x){return JSON.stringify([Boolean(x.locked),x.status,x.findings||[],x.manualConfirmation||null,x.manualConfirmationExpired||null,x.firmware||x.firmwareVersion||'',x.model||'',x.manufacturer||x.vendor||'',x.name||'',x.friendly_name||'',x.ip||x.address||'',x.serial||x.serialNumber||'',x.operatingSystem||'',x.type||x.device_type||'',x.last_seen||'',x.owner_name||'',x.owner_type||'',x.detected_type||'',x.device_category||'',Boolean(x.owner_override_stale)]);}
 function shouldRerenderDetail(prevSig,nextSig,confirmOpen){return !confirmOpen&&prevSig!==nextSig;}
-function openDevice(x){const k=deviceKey(x);if(k!==selectedKey){confirmOpenKey='';confirmFwValue=null;}selectedKey=k;renderDetail(x);
+function openDevice(x){const k=deviceKey(x);if(k!==selectedKey){confirmOpenKey='';confirmFwValue=null;editOpenKey='';editNameValue=null;editTypeValue=null;editMsg='';}selectedKey=k;renderDetail(x);
  $('deviceDetail').scrollIntoView({behavior:'smooth',block:'start'});}
-function closeDevice(){selectedKey='';detailSig='';confirmOpenKey='';confirmFwValue=null;$('deviceDetail').style.display='none';$('deviceDetail').replaceChildren();}
+function closeDevice(){selectedKey='';detailSig='';confirmOpenKey='';confirmFwValue=null;editOpenKey='';editNameValue=null;editTypeValue=null;editMsg='';$('deviceDetail').style.display='none';$('deviceDetail').replaceChildren();}
 function refreshDetail(){if(!selectedKey)return;
+ // Edit-in-progress is never wiped by a poll (same rule as the
+ // manual-confirm step): typed name/type survive until Save/Cancel.
+ if(editOpenKey===selectedKey)return;
  const x=lastDevices.find(d=>deviceKey(d)===selectedKey);
  if(!x){if(confirmOpenKey!==selectedKey)closeDevice();return}
  if(shouldRerenderDetail(detailSig,deviceSig(x),confirmOpenKey===selectedKey))renderDetail(x);}
-function helpTopicForDevice(x){const t=((x.type||'')+' '+(x.friendly_name||x.name||'')).toLowerCase();
+function helpTopicForDevice(x){const t=((x.device_type||x.type||'')+' '+(x.friendly_name||x.name||'')).toLowerCase();
  if(/computer|windows|mac|linux|laptop|desktop/.test(t)||x.operatingSystem)return 'pc';
- if(!x.type||/unknown/.test(t))return 'unknown';return 'update';}
+ if(/unknown/.test(t)||!(x.device_type||x.type))return 'unknown';return 'update';}
 function helpLink(topic,label){const a=el('a','helpLink',label||'Get help with this →');
  a.href='/help.html?topic='+encodeURIComponent(topic);return a;}
+
+function renderEditBox(x){
+ const box=el('div','editBox');
+ box.append(el('h3','','Name & type — yours to set'));
+ const detected=detectedName(x);
+ box.append(el('p','small','Detected as '+detected+' · type '+(x.detected_type||x.device_type||x.type||'not reported')+
+  '. Your name and type are saved on your dashboard, kept across scans, and included in your export. '+
+  'They change how this device is listed and grouped — they never hide a risk finding or change a firmware verdict.'));
+ if(x.owner_override_stale)box.append(el('p','small','Your earlier label for this address no longer matches the device now answering there (different maker/model), so it is not being applied. Rename it below if this is the device you mean, or reset it.'));
+ if(editMsg)box.append(el('p','small',editMsg));
+ const editing=editOpenKey===selectedKey;
+ if(!editing){
+  const btn=el('button','secondary',x.owner_edited?'Edit name / type again':'Rename / set type');
+  btn.addEventListener('click',()=>{editOpenKey=selectedKey;editMsg='';
+   editNameValue=x.owner_name||friendlyName(x);editTypeValue=x.owner_type||'';
+   renderDetail(x);const inp=$('editDeviceName');if(inp){inp.focus();inp.select();}});
+  box.append(btn);
+  if(x.owner_edited||x.owner_override_stale){
+   const reset=el('button','secondary','Reset to detected name & type');
+   reset.addEventListener('click',async()=>{reset.disabled=true;reset.textContent='Resetting…';
+    let r=await api({action:'device-override-reset',device:friendlyName(x),mac:x.mac||''});
+    if(r.ok){editMsg='Reset ✓ — back to the detected name and type.';detailSig='';lastListSig='';await poll();}
+    else{reset.disabled=false;reset.textContent='Try again';editMsg='That reset did not save. Please try again.';renderDetail(x);}});
+   box.append(reset);}
+  return box;}
+ const nameLabel=el('label','','Name for this device');nameLabel.htmlFor='editDeviceName';
+ const nameInput=document.createElement('input');nameInput.id='editDeviceName';
+ nameInput.maxLength=60;nameInput.placeholder='Example: Kitchen camera';
+ nameInput.value=editNameValue!==null?editNameValue:(x.owner_name||friendlyName(x));
+ nameInput.addEventListener('input',()=>{editNameValue=nameInput.value;});
+ const typeLabel=el('label','','Type');typeLabel.htmlFor='editDeviceType';
+ const typeSel=document.createElement('select');typeSel.id='editDeviceType';
+ const detectedOpt=document.createElement('option');detectedOpt.value='';
+ detectedOpt.textContent='Detected type: '+(x.detected_type||'not reported')+' (no override)';
+ typeSel.append(detectedOpt);
+ OWNER_TYPES.forEach(t=>{const o=document.createElement('option');o.value=t;o.textContent=t;typeSel.append(o);});
+ typeSel.value=editTypeValue!==null?editTypeValue:(x.owner_type||'');
+ typeSel.addEventListener('change',()=>{editTypeValue=typeSel.value;});
+ const msg=el('p','small','');msg.setAttribute('aria-live','polite');
+ const save=el('button','','Save name & type');
+ const cancel=el('button','secondary','Cancel');
+ cancel.addEventListener('click',()=>{editOpenKey='';editNameValue=null;editTypeValue=null;editMsg='';renderDetail(x);});
+ save.addEventListener('click',async()=>{
+  const name=nameInput.value.trim().replace(/\s+/g,' ');
+  if(name.length>60){msg.textContent='Please keep the name to 60 characters or fewer.';return}
+  save.disabled=true;save.textContent='Saving…';
+  let r=await api({action:'device-override',device:friendlyName(x),mac:x.mac||'',
+   name:name,type:typeSel.value});
+  let d=await r.json().catch(()=>({}));
+  if(r.ok){editOpenKey='';editNameValue=null;editTypeValue=null;
+   editMsg='Saved ✓ — kept across scans. Reset anytime to go back to detected.';
+   detailSig='';lastListSig='';await poll();}
+  else{save.disabled=false;save.textContent='Save name & type';
+   msg.textContent=r.status===409?'More than one device shares that name, so we did not guess. Run a fresh scan, then edit this exact device again.':
+    r.status===0?'We could not reach DeviceKnight — check your connection. Your typing is still here; try Save again.':
+    (d.error||'That did not save. Please try again.');}});
+ nameInput.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();save.click();}});
+ box.append(nameLabel,nameInput,
+  el('p','small','Clear the name to go back to the detected name.'),
+  typeLabel,typeSel,save,cancel,msg);
+ return box;}
 function renderDetail(x){detailSig=deviceSig(x);
  const box=$('deviceDetail');box.style.display='block';box.replaceChildren();
  const name=friendlyName(x);
@@ -660,7 +893,7 @@ function renderDetail(x){detailSig=deviceSig(x);
    kv('Last seen',x.last_seen?new Date(x.last_seen).toLocaleString():(lastScanAt?new Date(lastScanAt).toLocaleString()+' (last scan)':'')));
   const fw=el('div','fwbox');fw.append(el('h3','','Status & firmware — Knight'),
    el('p','','Knight shows whether this device is protected and up to date, what needs fixing, and plain-English update guidance. Either way, the plain step is the same: open the maker’s own app or settings for this device and accept any update it offers, then scan again. '+UPGRADE));
-  box.append(fw,helpLink(helpTopicForDevice(x)));return;
+  box.append(renderEditBox(x),fw,helpLink(helpTopicForDevice(x)));return;
  }
  const st=x.status==='red'?['red','At risk']:x.status==='orange'?['orange','Review']:['green','Good'];
  const back=el('button','secondary','‹ Back to all devices');
@@ -679,10 +912,11 @@ function renderDetail(x){detailSig=deviceSig(x);
   kv('IP address',x.ip||x.address),kv('MAC address',x.mac),
   kv('Serial number',x.serial||x.serialNumber),...(x.operatingSystem?[kv('Operating system',x.operatingSystem)]:[]),
   kv('Last seen',x.last_seen?new Date(x.last_seen).toLocaleString():(lastScanAt?new Date(lastScanAt).toLocaleString()+' (last scan)':'')));
+ box.append(renderEditBox(x));
  // Firmware check box
  const fw=el('div','fwbox');fw.append(el('h3','','Firmware check'));
  const reported=x.firmware||x.firmwareVersion;
- const isPc=/computer|windows|mac|linux/i.test((x.type||'')+' '+(x.friendly_name||x.name||''))||!!x.operatingSystem;
+ const isPc=/computer|laptop|windows|mac|linux/i.test((x.device_type||x.type||'')+' '+(x.friendly_name||x.name||''))||!!x.operatingSystem;
  fw.append(el('p','',isPc?('This is a computer'+(x.operatingSystem?' running '+x.operatingSystem:'')+'. Computers update through their operating system — Windows Update on Windows — not device firmware. The PC check below tracks Windows Update for this computer.'):reported?'Firmware reported: '+reported+' (found by '+firmwareFoundBy(x)+')':'This device didn’t report its firmware, even when asked directly in the scan.'));
  const fwEntry=fwResults[selectedKey];
  const result=fwEntry&&fwEntry.sig===deviceSig(x)?fwEntry.result:null;
@@ -788,6 +1022,12 @@ $('toggleReg').addEventListener('click',()=>{const f=$('regForm');f.style.displa
 $('setPwBtn').addEventListener('click',setPassword);
 $('regBtn').addEventListener('click',reg);
 $('loginBtn').addEventListener('click',loginReq);
+$('deviceSearch').addEventListener('input',()=>{deviceView.q=$('deviceSearch').value;saveDeviceView();render(lastDevices);});
+$('deviceTypeFilter').addEventListener('change',()=>{deviceView.category=$('deviceTypeFilter').value;saveDeviceView();render(lastDevices);});
+$('deviceStatusFilter').addEventListener('change',()=>{deviceView.status=$('deviceStatusFilter').value;saveDeviceView();render(lastDevices);});
+$('deviceSort').addEventListener('change',()=>{deviceView.sort=$('deviceSort').value;saveDeviceView();render(lastDevices);});
+$('deviceGroup').addEventListener('change',()=>{deviceView.group=$('deviceGroup').checked;saveDeviceView();render(lastDevices);});
+syncDeviceControls();
 $('pollBtn').addEventListener('click',poll);$('updatesAllBtn').addEventListener('click',guidanceAll);
 $('logoutBtn').addEventListener('click',async()=>{await api({action:'logout'});location.reload();});
 $('exportBtn').addEventListener('click',async()=>{let r=await api({action:'export'});if(!r.ok){$('dashMsg').textContent='Export did not work. Please try again.';return}

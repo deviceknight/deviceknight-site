@@ -892,14 +892,14 @@
         .eye { animation: none; }
       }
     </style>
-  </head>
-  <body><div style="background:#f5c542;color:#0b1220;padding:10px 16px;text-align:center;font-weight:600">Pilot phase — free scan and Founding 50 only. Paid plans are not available until launch.</div>
+  <link rel="stylesheet" href="/assets/enhance.css"></head>
+  <body><a class="skip-link" href="#main">Skip to main content</a><div style="background:#f5c542;color:#0b1220;padding:10px 16px;text-align:center;font-weight:600">Pilot phase — free scan and Founding 50 only. Paid plans are not available until launch.</div>
     <header class="topbar">
       <a class="wordmark" href="#">Device<span>Knight</span></a>
       <a class="mail" href="mailto:hello@deviceknight.com">hello@deviceknight.com</a>
     </header>
 
-    <main>
+    <main id="main">
       <section class="hero">
         <h1>Every device. <span class="guard">Guarded,</span> inventoried, up to date.</h1>
         <p class="sub">
@@ -1079,27 +1079,29 @@
 
       <section class="faq" id="faq" aria-labelledby="faq-title">
         <h2 class="section-title" id="faq-title">Questions, answered</h2>
-        <details>
+        <div class="dk-toolbar"><label for="faqSearch">Find an answer</label><input id="faqSearch" type="search" placeholder="Cost, install, Moat…" autocomplete="off"><span class="dk-status" id="faqStatus" aria-live="polite"></span></div>
+        <p class="dk-empty" id="faqEmpty" hidden>No answer matches that yet. Try a shorter word, or <a href="/help.html">get help</a>.</p>
+        <details data-faq-item>
           <summary>What devices does DeviceKnight keep track of?</summary>
           <p>The connected devices we can discover on your network — computers, smart TVs, tablets, phones, watches, video doorbells, security cameras, printers, thermostats, and the router. Some devices answer with model, serial number, and firmware; some only show a name. We label what each device actually reported, and <a href="/example.html">the sample home</a> shows what that looks like.</p>
         </details>
-        <details>
+        <details data-faq-item>
           <summary>Do I have to install or run anything technical?</summary>
           <p>First register with your email and a name for your home. Your dashboard then gives you a personal DeviceKnight download for that home. Open it once on a computer on your home network — no code to enter, nothing to extract, nothing to email. Your devices appear in your dashboard automatically.</p>
         </details>
-        <details>
+        <details data-faq-item>
           <summary>Why does firmware matter for security?</summary>
           <p>Old firmware, default settings, and unknown devices can leave doors into your home open. DeviceKnight checks firmware where devices report it, gives plain-English update guidance, flags risky settings, and alerts you in your dashboard when something new appears. Automatic slipstream updates are planned, not live yet.</p>
         </details>
-        <details>
+        <details data-faq-item>
           <summary>What is the difference between Knight and Castle?</summary>
           <p>Knight is the home pilot available now: inventory, risk flags, firmware checks, and update guidance. Castle for businesses is planned and not live yet.</p>
         </details>
-        <details>
+        <details data-faq-item>
           <summary>How much does DeviceKnight cost to start?</summary>
           <p>The pilot is free for the Founding 50 until launch, with no card required. Paid pricing is not final, and nothing is charged without your agreement.</p>
         </details>
-        <details>
+        <details data-faq-item>
           <summary>What is DeviceKnight Moat?</summary>
           <p>DeviceKnight Moat is a VPN endpoint for your home or business network, in development. It will let you reach your own devices securely from anywhere without exposing cameras, printers, or storage directly to the internet. It is not live yet.</p>
         </details>
@@ -1262,5 +1264,5 @@
       })();
     </script>
     
-  <p style="text-align:center"><a href="/risk.html">Why it matters</a> · <a href="/pricing.html">Pricing</a> · <a href="/faq.html">FAQ</a> · <a href="/example.html">Example dashboard</a> · <a href="/about.html">About</a> · <a href="/security.html">How the scan works</a> · <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p></body>
+  <p style="text-align:center"><a href="/risk.html">Why it matters</a> · <a href="/pricing.html">Pricing</a> · <a href="/faq.html">FAQ</a> · <a href="/example.html">Example dashboard</a> · <a href="/about.html">About</a> · <a href="/security.html">How the scan works</a> · <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p><script src="/assets/enhance.js" defer></script><div class="dk-mobile-cta"><a class="primary" href="/app.html">Get started free</a><a class="ghost" href="/help.html">Help me now</a><button id="mobileCtaDismiss" type="button" aria-label="Dismiss">×</button></div></body>
 </html>
