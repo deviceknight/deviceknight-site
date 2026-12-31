@@ -11,7 +11,9 @@ import {
 import { hashPassword, verifyPassword, passwordProblem, hasPassword } from "./password.mjs";
 import { analyzeDevices, summarize } from "./sentry.mjs";
 import { validateSentinelReport, normalizeSentinelReport, SENTINEL_REPORT_MAX_BYTES,
-  FIREWALL_FIX_ACTIONS, FIREWALL_REQUESTABLE_ACTIONS, validFirewallTarget } from "./sentry-report.mjs";
+  FIREWALL_FIX_ACTIONS, FIREWALL_REQUESTABLE_ACTIONS, validFirewallTarget,
+  TUNEUP_FIX_ACTIONS, TUNEUP_REQUESTABLE_ACTIONS } from "./sentry-report.mjs";
+import { scamGuardAlerts, backupAssessment, tuneupAssessment, pcCensus } from "./knight-pc.mjs";
 import { randomBytes } from "node:crypto";
 import { assessFirmware } from "./firmware.mjs";
 import { diffDevices, appendEvents, proofReport, SCAN_HISTORY_CAP, deviceIdentity, mergeKnownIdentities } from "./changes.mjs";
@@ -107,6 +109,38 @@ function firewallUndoFor(entry) {
   if (action === "disable-rule" && prev === true) return { action: "enable-rule", target };
   return null;
 }
+// Tune-up fixes (owner-approved, same consent pattern as firewall):
+// only disabling a named heavy startup item is requestable, and
+// only against the latest report's heavy list. Undo re-enables it.
+const validStartupTarget = (t) =>
+  typeof t === "string" && /^[^\u0000-\u001f\u007f\\/]{1,60}$/.test(t);
+function cleanTuneupQueue(rec) {
+  const list = Array.isArray(rec?.tuneupFixQueue) ? rec.tuneupFixQueue : [];
+  return list.filter((e) => e && typeof e.id === "string" && e.id.length <= 64 &&
+    TUNEUP_FIX_ACTIONS.includes(e.action) && validStartupTarget(e.target))
+    .slice(-FW_QUEUE_CAP)
+    .map((e) => ({ id: e.id, action: e.action, target: e.target,
+      requestedAt: typeof e.requestedAt === "string" ? e.requestedAt : null,
+      ...(typeof e.undoOf === "string" ? { undoOf: e.undoOf } : {}) }));
+}
+function cleanTuneupLog(rec) {
+  const list = Array.isArray(rec?.tuneupFixLog) ? rec.tuneupFixLog : [];
+  return list.filter((e) => e && typeof e.id === "string" && e.id.length <= 64 &&
+    TUNEUP_FIX_ACTIONS.includes(e.action) && validStartupTarget(e.target) &&
+    ["applied", "failed", "needs-admin", "skipped"].includes(e.result))
+    .slice(-FW_LOG_CAP)
+    .map((e) => ({ id: e.id, action: e.action, target: e.target, result: e.result,
+      prev: typeof e.prev === "boolean" ? e.prev : null,
+      at: typeof e.at === "string" ? e.at : null,
+      ...(typeof e.undoOf === "string" ? { undoOf: e.undoOf } : {}) }));
+}
+function tuneupUndoFor(entry) {
+  if (!entry || entry.result !== "applied") return null;
+  if (entry.action === "disable-startup" && entry.prev === true) {
+    return { action: "enable-startup", target: entry.target };
+  }
+  return null;
+}
 // QA pass 2: merge local-PC identity (from PC check) into the matching
 // computer device so its detail shows real maker/model/MAC/OS instead
 // of "Not reported". SMB-orange softens to informational when the PC
@@ -148,6 +182,9 @@ const pub = (rec) => {
   const devices = applyConfirmations(mergePcIdentity(raw.devices, sentinelLatest(rec)), rec.manualConfirmations);
   const base = { ...raw, devices, sentry: summarize(devices) };
   const latest = sentinelLatest(rec);
+  const history = sentinelHistory(rec);
+  const scamAlerts = scamGuardAlerts(history, rec.scamAlertAcks);
+  const census = pcCensus(history, devices);
   const pcConf = rec.pcConfirmations?.["DK-WIN-UPDATE"];
   const pcState = latest ? pcConfirmationState(pcConf, latest) : { active: false };
   const plan = planOf(rec);
@@ -155,7 +192,17 @@ const pub = (rec) => {
     ...base,
     plan,
     features: { paid: plan !== "free" },
-    attention: attentionCounts(devices, latest, rec.changeEvents),
+    attention: attentionCounts(devices, latest, rec.changeEvents, {
+      scamAlerts: scamAlerts.length,
+      censusFlagged: census.filter((c) =>
+        c.verdict === "email-only" || c.verdict === "retire").length,
+    }),
+    scamAlerts,
+    pcCensus: census,
+    backupCheck: backupAssessment(latest?.deep?.backup),
+    tuneupCheck: tuneupAssessment(latest?.deep?.tuneup),
+    tuneupFixQueue: cleanTuneupQueue(rec),
+    tuneupFixLog: cleanTuneupLog(rec).slice(-10),
     sentinelLatest: latest ? { ...latest,
       pcConfirmation: pcState.active ? { at: pcConf.at, source: "owner" } : null } : latest,
     sentinelReportCount: sentinelHistory(rec).length,
@@ -179,6 +226,12 @@ const pub = (rec) => {
     defenderScanQueued: false,
     firewallFixQueue: [],
     firewallFixLog: [],
+    scamAlerts: [],
+    pcCensus: [],
+    backupCheck: null,
+    tuneupCheck: null,
+    tuneupFixQueue: [],
+    tuneupFixLog: [],
     upgrade: UPGRADE_COPY,
   };
 };
@@ -567,10 +620,13 @@ export function createHandler(store, env = process.env) {
         // queued but never delivered, so it silently never applied).
         // New (non-undo) fixes and Defender scans stay paid.
         const queue = cleanFwQueue(rec);
+        const tuneupQueue = cleanTuneupQueue(rec);
         return json({ ok: true,
           defenderScan: hasPaidFeatures(rec) && Boolean(rec.defenderScanQueuedAt),
           firewallFixes: hasPaidFeatures(rec) ? queue
-            : queue.filter((e) => typeof e.undoOf === "string") });
+            : queue.filter((e) => typeof e.undoOf === "string"),
+          tuneupFixes: hasPaidFeatures(rec) ? tuneupQueue
+            : tuneupQueue.filter((e) => typeof e.undoOf === "string") });
       }
 
       if (action === "sentinel-upload") {
@@ -603,12 +659,18 @@ export function createHandler(store, env = process.env) {
           throw err;
         }
         const allFixes = summary.schemaVersion >= 4 ? (summary.deep?.firewall?.fixes || []) : [];
+        const allTuneupFixes = summary.schemaVersion >= 5 ? (summary.deep?.tuneup?.fixes || []) : [];
         if (!hasPaidFeatures(rec)) {
           const undoIds = new Set(cleanFwQueue(rec)
             .filter((e) => typeof e.undoOf === "string").map((e) => e.id));
           const undoFixes = allFixes.filter((f) => undoIds.has(f.id));
-          if (!undoFixes.length) {
+          const tuneupUndoIds = new Set(cleanTuneupQueue(rec)
+            .filter((e) => typeof e.undoOf === "string").map((e) => e.id));
+          const tuneupUndoFixes = allTuneupFixes.filter((f) => tuneupUndoIds.has(f.id));
+          if (!undoFixes.length && !tuneupUndoFixes.length) {
             const alreadyLogged = allFixes.some((f) => cleanFwLog(rec)
+              .some((e) => e.id === f.id && typeof e.undoOf === "string")) ||
+              allTuneupFixes.some((f) => cleanTuneupLog(rec)
               .some((e) => e.id === f.id && typeof e.undoOf === "string"));
             if (alreadyLogged) return json({ ok: true, duplicate: true });
             return planRequired();
@@ -629,13 +691,29 @@ export function createHandler(store, env = process.env) {
             }
             latest.firewallFixQueue = queue.slice(-FW_QUEUE_CAP);
             latest.firewallFixLog = log.slice(-FW_LOG_CAP);
+            let tQueue = cleanTuneupQueue(latest);
+            const tLog = cleanTuneupLog(latest);
+            for (const fix of tuneupUndoFixes) {
+              const matched = tQueue.find((e) => e.id === fix.id &&
+                typeof e.undoOf === "string");
+              if (!matched) continue;
+              if (fix.result !== "needs-admin") {
+                tQueue = tQueue.filter((e) => e !== matched);
+              }
+              tLog.push({ id: fix.id, action: fix.action, target: fix.target,
+                result: fix.result, prev: fix.prev, at, undoOf: matched.undoOf });
+            }
+            latest.tuneupFixQueue = tQueue.slice(-FW_QUEUE_CAP);
+            latest.tuneupFixLog = tLog.slice(-FW_LOG_CAP);
           });
-          return json({ ok: true, undoResultsRecorded: undoFixes.length });
+          return json({ ok: true,
+            undoResultsRecorded: undoFixes.length + tuneupUndoFixes.length });
         }
         const result = await storeSentinelSummary(store, homeCode, rec, summary);
         const fwFixes = allFixes;
         // A duplicate re-upload must not re-log fix results.
-        const processFixes = fwFixes.length && !result.body.duplicate;
+        const processFixes = (fwFixes.length || allTuneupFixes.length) &&
+          !result.body.duplicate;
         if ((summary.deep?.defenderScan?.ran && rec.defenderScanQueuedAt) || processFixes) {
           await writeHomeMerged(store, homeCode, rec, (latest) => {
             if (summary.deep?.defenderScan?.ran && latest.defenderScanQueuedAt) {
@@ -662,6 +740,21 @@ export function createHandler(store, env = process.env) {
               }
               latest.firewallFixQueue = queue.slice(-FW_QUEUE_CAP);
               latest.firewallFixLog = log.slice(-FW_LOG_CAP);
+              let tQueue = cleanTuneupQueue(latest);
+              const tLog = cleanTuneupLog(latest);
+              for (const fix of allTuneupFixes) {
+                const idx = tQueue.findIndex((e) => e.id === fix.id);
+                const matched = idx >= 0 ? tQueue[idx]
+                  : tQueue.find((e) => e.action === fix.action && e.target === fix.target);
+                if (fix.result !== "needs-admin" && matched) {
+                  tQueue = tQueue.filter((e) => e !== matched);
+                }
+                tLog.push({ id: fix.id, action: fix.action, target: fix.target,
+                  result: fix.result, prev: fix.prev, at: new Date().toISOString(),
+                  ...(matched?.undoOf ? { undoOf: matched.undoOf } : {}) });
+              }
+              latest.tuneupFixQueue = tQueue.slice(-FW_QUEUE_CAP);
+              latest.tuneupFixLog = tLog.slice(-FW_LOG_CAP);
             }
           });
         }
@@ -941,6 +1034,87 @@ export function createHandler(store, env = process.env) {
           // the rest of the paid queue (QA pass 4).
           firewallFixQueue: hasPaidFeatures(rec) ? cleanFwQueue(rec)
             : cleanFwQueue(rec).filter((e) => e.id === entry.id) });
+      }
+      if (action === "scam-alert-ack") {
+        if (!hasPaidFeatures(rec)) return planRequired();
+        await rateLimit(store, `scam-ack:${sessionCode}`, 30);
+        const scanId = cleanStr(body.scanId, 64) || "";
+        const name = cleanStr(body.name, 60) || "";
+        const alerts = scamGuardAlerts(sentinelHistory(rec), rec.scamAlertAcks);
+        if (!alerts.some((a) => a.scanId === scanId && a.name === name)) {
+          return fail(404, "scam guard alert not found");
+        }
+        await writeHomeMerged(store, sessionCode, rec, (latest) => {
+          latest.scamAlertAcks = [...(Array.isArray(latest.scamAlertAcks)
+            ? latest.scamAlertAcks : []),
+            { scanId, name, at: new Date().toISOString() }].slice(-50);
+        });
+        return json({ ok: true, acknowledged: true });
+      }
+      if (action === "tuneup-fix-request") {
+        if (!hasPaidFeatures(rec)) return planRequired();
+        await rateLimit(store, `tuneup-fix:${sessionCode}`, 30);
+        const fixAction = typeof body.fixAction === "string" ? body.fixAction : "";
+        const target = typeof body.target === "string" ? body.target : "";
+        if (!TUNEUP_REQUESTABLE_ACTIONS.includes(fixAction) ||
+            !validStartupTarget(target)) {
+          return fail(400, "invalid tune-up fix");
+        }
+        const heavy = sentinelLatest(rec)?.deep?.tuneup?.startupHeavy || [];
+        if (!heavy.some((h) => h.name === target)) {
+          return fail(400, "that startup item is not in your latest tune-up report");
+        }
+        let entry = null; let deduped = false; let full = false;
+        await writeHomeMerged(store, sessionCode, rec, (latest) => {
+          const queue = cleanTuneupQueue(latest);
+          const existing = queue.find((e) => e.action === fixAction && e.target === target);
+          if (existing) { entry = existing; deduped = true; latest.tuneupFixQueue = queue; return; }
+          if (queue.length >= FW_QUEUE_CAP) { full = true; latest.tuneupFixQueue = queue; return; }
+          entry = { id: fwFixId(), action: fixAction, target,
+            requestedAt: new Date().toISOString() };
+          latest.tuneupFixQueue = [...queue, entry].slice(-FW_QUEUE_CAP);
+        });
+        if (full) return fail(400, "too many tune-up fixes already queued");
+        return json({ ok: true, queued: entry, deduped,
+          tuneupFixQueue: cleanTuneupQueue(rec) });
+      }
+      if (action === "tuneup-fix-undo" || action === "tuneup-fix-cancel") {
+        await rateLimit(store, `tuneup-fix:${sessionCode}`, 30);
+        const id = cleanStr(body.id, 64) || "";
+        if (action === "tuneup-fix-cancel") {
+          let removed = false;
+          await writeHomeMerged(store, sessionCode, rec, (latest) => {
+            const queue = cleanTuneupQueue(latest);
+            latest.tuneupFixQueue = queue.filter((e) => e.id !== id);
+            removed = latest.tuneupFixQueue.length !== queue.length;
+          });
+          if (!removed) return fail(404, "queued tune-up fix not found");
+          return json({ ok: true, cancelled: true,
+            tuneupFixQueue: hasPaidFeatures(rec) ? cleanTuneupQueue(rec) : [] });
+        }
+        const log = cleanTuneupLog(rec);
+        const applied = log.find((e) => e.id === id && e.result === "applied") ||
+          log.find((e) => e.id === id);
+        const inverse = tuneupUndoFor(applied);
+        if (!inverse) return fail(400, "that tune-up fix cannot be undone");
+        if (log.some((e) => e.undoOf === id && e.result === "applied")) {
+          return fail(400, "that tune-up fix was already undone");
+        }
+        let entry = null; let deduped = false; let full = false;
+        await writeHomeMerged(store, sessionCode, rec, (latest) => {
+          const queue = cleanTuneupQueue(latest);
+          const existing = queue.find((e) => e.action === inverse.action &&
+            e.target === inverse.target);
+          if (existing) { entry = existing; deduped = true; latest.tuneupFixQueue = queue; return; }
+          if (queue.length >= FW_QUEUE_CAP) { full = true; latest.tuneupFixQueue = queue; return; }
+          entry = { id: fwFixId(), action: inverse.action, target: inverse.target,
+            requestedAt: new Date().toISOString(), undoOf: id };
+          latest.tuneupFixQueue = [...queue, entry].slice(-FW_QUEUE_CAP);
+        });
+        if (full) return fail(400, "too many tune-up fixes already queued");
+        return json({ ok: true, queued: entry, deduped,
+          tuneupFixQueue: hasPaidFeatures(rec) ? cleanTuneupQueue(rec)
+            : cleanTuneupQueue(rec).filter((e) => e.id === entry.id) });
       }
       if (action === "pc-confirm" || action === "pc-confirm-undo") {
         if (action === "pc-confirm" && !hasPaidFeatures(rec)) return planRequired();

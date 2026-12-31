@@ -36,22 +36,24 @@ const OUI = {
 };
 // Hostname / friendly-name / vendor patterns, first match wins.
 const PATTERNS = [
-  [/^ring[-_ ]|ring doorbell|ring camera/i, "Ring", "Camera / doorbell"],
-  [/vilo/i, "Vilo", "Mesh Wi-Fi node"],
+  // Ring as a standalone token (front-ring-doorbell, Ring-6028), never
+  // a substring: "String Lights" must not match.
+  [/(?:^|[-_ ])ring(?:[-_ ]|$)|ring[-_ ](?:doorbell|camera)/i, "Ring", "Camera / doorbell"],
+  [/\bvilo(?![a-z])/i, "Vilo", "Mesh Wi-Fi node"],
   [/amplifi|afi-[a-z]/i, "AmpliFi (Ubiquiti)", "Router / network gear"],
   [/yealink|sip-t\d/i, "Yealink", "Desk phone"],
-  [/dsldevice|at&t gateway|arris bgw|pace 5268|nvg\d|^attlocal(\.net)?$/i, "AT&T gateway", "Router / network gear"],
+  [/dsldevice|at&t[-_ ]gateway|arris[-_ ]bgw|pace[-_ ]5268|nvg\d|^attlocal(\.net)?$/i, "AT&T gateway", "Router / network gear"],
   // TV maker beats the streaming platform it runs: a TCL Roku TV is a
   // TCL TV, not a Roku box.
   [/\btcl\b/i, "TCL", "TV / streaming"],
-  [/roku/i, "Roku", "TV / streaming"],
+  [/\broku(?![a-z])/i, "Roku", "TV / streaming"],
   // Router/mesh makers whose name alone settles the type. ASUS needs a
   // router cue (ASUS also makes laptops); Netgear Orbi is mesh first.
   [/\brog[- ]?ax\d|\brt-(?:ax|ac|be)\d|\basus(?:tek)?\b[^]*\b(?:router|rog)\b/i, "ASUS", "Router / network gear"],
   [/\borbi\b/i, "Netgear", "Mesh Wi-Fi node"],
   [/\bnetgear\b/i, "Netgear", "Router / network gear"],
   [/\beero\b/i, "eero", "Mesh Wi-Fi node"],
-  [/\bmeta quest\b|\bquest[- ]?[23]\b|\boculus\b/i, "Meta", "Gaming / console"],
+  [/\bmeta[-_ ]quest\b|\bquest[-_ ]?[23]\b|\boculus\b/i, "Meta", "Gaming / console"],
   // Smart-home brands before the generic thermostat rule below, so an
   // ecobee thermostat is never claimed by Google/Nest.
   [/\becobee\b/i, "ecobee", "Smart home / IoT"],
@@ -59,36 +61,43 @@ const PATTERNS = [
   [/\bkasa\b/i, "TP-Link", "Smart home / IoT"],
   // android-<id> hostnames are phones/tablets; maker stays unknown
   // (null) unless the vendor string names one.
-  [/\bandroid(?![- ]?tv\b)(?:[-_ ]|$)/i, null, "Phone / tablet / wearable"],
+  [/android[-_ ]?tv/i, null, "TV / streaming"],
+  [/\bandroid(?![-_ ]?tv\b)(?:[-_ ]|$)/i, null, "Phone / tablet / wearable"],
+  [/samsung.*(?:fridge|refrigerator|washer|dryer|oven|dishwasher)/i, "Samsung", "Smart home / IoT"],
   [/tizen|samsung.*tv|tv.*samsung/i, "Samsung", "TV / streaming"],
-  [/laserjet|officejet|deskjet|envy|hp[0-9a-f]{6}/i, "HP", "Printer"],
-  [/ecotank|epson/i, "Epson", "Printer"],
-  [/pixma|canon/i, "Canon", "Printer"],
-  [/brother (mfc|hl|dcp)/i, "Brother", "Printer"],
+  // ENVY needs a model number: HP also sells ENVY laptops, and the
+  // bare word is not a printer. Canon is a token, never a substring
+  // ("canonical-server" is not a Canon printer).
+  [/laserjet|officejet|deskjet|\benvy[-_ ]?\d|\bhp[0-9a-f]{6}\b/i, "HP", "Printer"],
+  [/ecotank|\bepson\b/i, "Epson", "Printer"],
+  [/\bpixma\b|\bcanon\b/i, "Canon", "Printer"],
+  [/brother[-_ ](mfc|hl|dcp)/i, "Brother", "Printer"],
   [/chromecast/i, "Google", "TV / streaming"],
-  [/nest (cam|camera|doorbell)/i, "Google", "Camera / doorbell"],
-  [/google home|\bnest\b/i, "Google", "Smart home / IoT"],
+  [/nest[-_ ](cam|camera|doorbell)/i, "Google", "Camera / doorbell"],
+  [/google[-_ ]home|\bnest\b/i, "Google", "Smart home / IoT"],
   // A thermostat alone names no maker (ecobee/Honeywell/Nest all make
   // them); type only, vendor fallback below can still name the maker.
   [/thermostat/i, null, "Smart home / IoT"],
-  [/fire[ -]?tv/i, "Amazon", "TV / streaming"],
-  [/echo|alexa/i, "Amazon", "Smart home / IoT"],
-  [/apple[ -]?tv/i, "Apple", "TV / streaming"],
-  [/apple[ -]?watch/i, "Apple", "Phone / tablet / wearable"],
+  [/fire[-_ ]?tv/i, "Amazon", "TV / streaming"],
+  // Echo needs a model word: a computer named "echo-workstation" is
+  // not an Amazon speaker. Alexa alone still settles it.
+  [/\becho[-_ ]?(?:dot|show|studio|pop|flex|auto|hub)\b|\balexa\b/i, "Amazon", "Smart home / IoT"],
+  [/apple[-_ ]?tv/i, "Apple", "TV / streaming"],
+  [/apple[-_ ]?watch/i, "Apple", "Phone / tablet / wearable"],
   [/galaxy/i, "Samsung", "Phone / tablet / wearable"],
-  [/pixel/i, "Google", "Phone / tablet / wearable"],
+  [/\bpixel(?![-_ ]?(?:lights?|strip)\b)/i, "Google", "Phone / tablet / wearable"],
   [/playstation|\bps5\b|\bps4\b/i, "Sony", "Gaming / console"],
   [/xbox/i, "Microsoft", "Gaming / console"],
   [/nintendo/i, "Nintendo", "Gaming / console"],
   [/lg[ -]?(washer|dryer|fridge|refrigerator|dishwasher|oven)/i, "LG", "Smart home / IoT"],
-  [/sonos/i, "Sonos", "Smart home / IoT"],
-  [/hue bridge|philips hue/i, "Philips Hue", "Smart home / IoT"],
+  [/\bsonos\b/i, "Sonos", "Smart home / IoT"],
+  [/hue[-_ ]bridge|philips[-_ ]hue/i, "Philips Hue", "Smart home / IoT"],
   [/diskstation|synology/i, "Synology", "NAS / storage"],
   [/qnap/i, "QNAP", "NAS / storage"],
   [/iphone|ipad/i, "Apple", "Phone / tablet / wearable"],
-  [/macbook|imac|mac mini/i, "Apple", "Computer"],
+  [/macbook|imac|mac[-_ ]?mini/i, "Apple", "Computer"],
   [/bravia/i, "Sony", "TV / streaming"],
-  [/webos|lg tv/i, "LG", "TV / streaming"],
+  [/webos|lg[-_ ]?tv/i, "LG", "TV / streaming"],
   [/wyze/i, "Wyze", "Camera / doorbell"],
   [/hikvision/i, "Hikvision", "Camera / doorbell"],
   [/dahua/i, "Dahua", "Camera / doorbell"],

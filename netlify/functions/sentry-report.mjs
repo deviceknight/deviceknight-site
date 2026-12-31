@@ -6,6 +6,8 @@
 // schemaVersion 3 = deep threat check (deep section).
 // schemaVersion 4 = v3 + deep.firewall (profiles/service/network
 // profile/flagged rules + results of owner-approved firewall fixes).
+// schemaVersion 5 = v4 + deep.backup + deep.tuneup (paid Knight:
+// backup check + tune-up report; metadata only, no file names).
 //
 // Strict by design: exact field set, exact check codes per version, exact status
 // vocabulary, and the three capabilities Sentinel v1 does not have
@@ -63,6 +65,26 @@ export const SENTINEL_V4_CHECK_CODES = [
 export const SENTINEL_V4_METRIC_KEYS = [
   "fwAllowAnyCount", "fwFlaggedRuleCount", "fwRemoteRuleCount",
 ];
+// v5 additions: backup check + tune-up report (paid/pilot).
+export const SENTINEL_V5_EXTRA_CODES = [
+  "DK-BACKUP", "DK-DISK-SPACE", "DK-DUP-AV", "DK-STARTUP-HEAVY",
+];
+export const SENTINEL_V5_CHECK_CODES = [
+  ...SENTINEL_V4_CHECK_CODES.slice(0, -3),
+  ...SENTINEL_V5_EXTRA_CODES,
+  ...SENTINEL_V4_CHECK_CODES.slice(-3),
+];
+export const SENTINEL_V5_METRIC_KEYS = [
+  "backupLastVerifiedAgeDays", "diskFreePercent", "antivirusCount",
+  "startupHeavyCount",
+];
+// Tune-up fix vocabulary: only disabling a startup item is directly
+// requestable (reversible via StartupApproved, snapshot on PC);
+// enable-startup exists solely as its undo. Temp clearing and
+// antivirus removal are recommendations only — never queued.
+export const TUNEUP_FIX_ACTIONS = ["disable-startup", "enable-startup"];
+export const TUNEUP_REQUESTABLE_ACTIONS = ["disable-startup"];
+export const BACKUP_PROVIDERS = ["onedrive", "google-drive", "dropbox"];
 // Firewall fix vocabulary. Only the first four actions are directly
 // requestable from the dashboard (and only against a current
 // finding); the inverse actions exist solely so an applied fix can
@@ -93,6 +115,8 @@ const METRIC_MAX = {
   chromeExtensionCount: 1000, chromeRiskyExtensionCount: 1000,
   edgeExtensionCount: 1000, edgeRiskyExtensionCount: 1000,
   fwAllowAnyCount: 10000, fwFlaggedRuleCount: 10000, fwRemoteRuleCount: 10000,
+  backupLastVerifiedAgeDays: 3650, diskFreePercent: 100,
+  antivirusCount: 20, startupHeavyCount: 100,
   scheduledTaskCount: 10000, serviceCount: 10000, wmiConsumerCount: 1000,
   suspiciousProcessCount: 100, remoteRunningCount: 100,
   defenderFullScanAgeDays: 3650, hostsEntryCount: 100000, hostsFlaggedCount: 100000,
@@ -137,6 +161,10 @@ export const SENTINEL_CHECK_LABELS = {
   "DK-FW-LOGGING": "Firewall logging",
   "DK-NET-PROFILE": "Network type (private/public)",
   "DK-FW-SERVICE": "Windows Firewall service",
+  "DK-BACKUP": "Backup / sync last verified",
+  "DK-DISK-SPACE": "System drive free space",
+  "DK-DUP-AV": "Duplicate antivirus",
+  "DK-STARTUP-HEAVY": "Heavy startup programs",
   "DK-KEYLOGGER": "Keylogger / spyware detection",
   "DK-TRACKING": "Tracker detection",
   "DK-MALWARE": "Malware file scan",
@@ -333,9 +361,82 @@ export function validateFirewall(input) {
     fixes,
   };
 }
+export function validateBackup(input) {
+  exactKeys(input, ["providers", "fileHistory", "externalDrivePresent", "diskFullRisk"],
+    "invalid backup section");
+  if (!Array.isArray(input.providers) || input.providers.length > 3) bad("invalid backup providers");
+  const seen = new Set();
+  const providers = input.providers.map((p) => {
+    exactKeys(p, ["name", "label", "present", "running", "lastActivityAgeDays"],
+      "invalid backup provider");
+    if (!BACKUP_PROVIDERS.includes(p.name) || seen.has(p.name)) bad("invalid backup provider name");
+    seen.add(p.name);
+    if (typeof p.label !== "string" || !DEEP_NAME_RE.test(p.label)) bad("invalid backup provider label");
+    if (typeof p.present !== "boolean") bad("invalid backup provider present");
+    return { name: p.name, label: p.label, present: p.present,
+      running: deepBool(p.running),
+      lastActivityAgeDays: deepCount(p.lastActivityAgeDays, 3650) };
+  });
+  exactKeys(input.fileHistory, ["enabled", "lastBackupAgeDays"], "invalid file history");
+  return { providers,
+    fileHistory: { enabled: deepBool(input.fileHistory.enabled),
+      lastBackupAgeDays: deepCount(input.fileHistory.lastBackupAgeDays, 3650) },
+    externalDrivePresent: deepBool(input.externalDrivePresent),
+    diskFullRisk: deepBool(input.diskFullRisk) };
+}
+export function validateTuneup(input) {
+  exactKeys(input, ["startupTotal", "startupHeavy", "diskFreePercent", "diskFreeGb",
+    "diskTotalGb", "tempMb", "antivirus", "duplicateAntivirus", "ramGb",
+    "diskType", "fixes"], "invalid tuneup section");
+  if (!Array.isArray(input.startupHeavy) || input.startupHeavy.length > 10) {
+    bad("invalid tuneup startup items");
+  }
+  const startupHeavy = input.startupHeavy.map((h) => {
+    exactKeys(h, ["name", "impact"], "invalid tuneup startup item");
+    if (typeof h.name !== "string" || !DEEP_NAME_RE.test(h.name)) bad("invalid startup name");
+    if (!["high", "medium"].includes(h.impact)) bad("invalid startup impact");
+    return { name: h.name, impact: h.impact };
+  });
+  if (!Array.isArray(input.antivirus) || input.antivirus.length > 5) bad("invalid antivirus list");
+  const antivirus = input.antivirus.map((a) => {
+    exactKeys(a, ["name", "active"], "invalid antivirus entry");
+    if (typeof a.name !== "string" || !DEEP_NAME_RE.test(a.name)) bad("invalid antivirus name");
+    return { name: a.name, active: deepBool(a.active) };
+  });
+  if (input.diskType !== null && !["ssd", "hdd", "unknown"].includes(input.diskType)) {
+    bad("invalid disk type");
+  }
+  if (!Array.isArray(input.fixes) || input.fixes.length > 10) bad("invalid tuneup fixes");
+  const seenFix = new Set();
+  const fixes = input.fixes.map((f) => {
+    exactKeys(f, ["id", "action", "target", "result", "prev"], "invalid tuneup fix");
+    if (typeof f.id !== "string" || !FW_FIX_ID_RE.test(f.id)) bad("invalid tuneup fix id");
+    if (seenFix.has(f.id)) bad("duplicate tuneup fix id");
+    seenFix.add(f.id);
+    if (!TUNEUP_FIX_ACTIONS.includes(f.action)) bad("invalid tuneup fix action");
+    if (typeof f.target !== "string" || !DEEP_NAME_RE.test(f.target)) bad("invalid tuneup fix target");
+    if (!FW_FIX_RESULTS.includes(f.result)) bad("invalid tuneup fix result");
+    if (f.prev !== null && typeof f.prev !== "boolean") bad("invalid tuneup fix prev");
+    return { id: f.id, action: f.action, target: f.target, result: f.result, prev: f.prev };
+  });
+  return {
+    startupTotal: deepCount(input.startupTotal, 1000),
+    startupHeavy,
+    diskFreePercent: deepCount(input.diskFreePercent, 100),
+    diskFreeGb: deepCount(input.diskFreeGb, 100000),
+    diskTotalGb: deepCount(input.diskTotalGb, 100000),
+    tempMb: deepCount(input.tempMb, 10000000),
+    antivirus,
+    duplicateAntivirus: deepBool(input.duplicateAntivirus),
+    ramGb: deepCount(input.ramGb, 1024),
+    diskType: input.diskType,
+    fixes,
+  };
+}
 export function validateDeep(input, schemaVersion = 3) {
   const deepKeys = ["persistence","remoteTools","suspiciousProcesses","defender","hosts","proxy","dns","assistiveTools","defenderScan"];
-  exactKeys(input, schemaVersion >= 4 ? [...deepKeys, "firewall"] : deepKeys, "invalid deep section");
+  exactKeys(input, schemaVersion >= 5 ? [...deepKeys, "firewall", "backup", "tuneup"]
+    : schemaVersion >= 4 ? [...deepKeys, "firewall"] : deepKeys, "invalid deep section");
   exactKeys(input.persistence, ["runKeys","startupFolder","scheduledTasks","services","wmiConsumers","flagged"], "invalid deep persistence");
   exactKeys(input.defender, ["cloudProtection","fullScanAgeDays"], "invalid deep defender");
   exactKeys(input.hosts, ["entries","flagged"], "invalid deep hosts");
@@ -382,6 +483,8 @@ export function validateDeep(input, schemaVersion = 3) {
     assistiveTools: deepNames(input.assistiveTools),
     defenderScan: { ran: input.defenderScan.ran, result },
     ...(schemaVersion >= 4 ? { firewall: validateFirewall(input.firewall) } : {}),
+    ...(schemaVersion >= 5 ? { backup: validateBackup(input.backup),
+      tuneup: validateTuneup(input.tuneup) } : {}),
   };
 }
 
@@ -391,9 +494,10 @@ export function validateDeep(input, schemaVersion = 3) {
 // reports, whose scan time legitimately ages past the ingest window.
 export function validateSentinelReport(input, { now = Date.now(), enforceWindow = true } = {}) {
   if (!isPlainObject(input)) bad("invalid sentinel report");
-  if (![1, 2, 3, 4].includes(input.schemaVersion)) bad("unsupported sentinel schema version");
+  if (![1, 2, 3, 4, 5].includes(input.schemaVersion)) bad("unsupported sentinel schema version");
   const fields = input.schemaVersion >= 2 ? REPORT_FIELDS_V2 : REPORT_FIELDS_V1;
-  const codes = input.schemaVersion === 4 ? SENTINEL_V4_CHECK_CODES
+  const codes = input.schemaVersion === 5 ? SENTINEL_V5_CHECK_CODES
+    : input.schemaVersion === 4 ? SENTINEL_V4_CHECK_CODES
     : input.schemaVersion === 3 ? SENTINEL_V3_CHECK_CODES
     : input.schemaVersion === 2 ? SENTINEL_V2_CHECK_CODES : SENTINEL_CHECK_CODES;
   const keys = Object.keys(input);
@@ -443,7 +547,8 @@ export function validateSentinelReport(input, { now = Date.now(), enforceWindow 
   };
   if (input.schemaVersion >= 2) {
     out.metrics = validateMetrics(input.metrics,
-      input.schemaVersion === 4 ? [...SENTINEL_METRIC_KEYS, ...SENTINEL_V3_METRIC_KEYS, ...SENTINEL_V4_METRIC_KEYS]
+      input.schemaVersion === 5 ? [...SENTINEL_METRIC_KEYS, ...SENTINEL_V3_METRIC_KEYS, ...SENTINEL_V4_METRIC_KEYS, ...SENTINEL_V5_METRIC_KEYS]
+      : input.schemaVersion === 4 ? [...SENTINEL_METRIC_KEYS, ...SENTINEL_V3_METRIC_KEYS, ...SENTINEL_V4_METRIC_KEYS]
       : input.schemaVersion === 3 ? [...SENTINEL_METRIC_KEYS, ...SENTINEL_V3_METRIC_KEYS] : SENTINEL_METRIC_KEYS);
     const identity = validatePcIdentity(input.identity);
     if (identity) out.identity = identity;

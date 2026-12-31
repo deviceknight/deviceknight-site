@@ -220,6 +220,18 @@ export function proofReport(rec, analyzedDevices, now = Date.now()) {
       .filter((f) => f?.result === "applied" && withinDays(f.at, now, 30)).length,
     defenderScansRun: (Array.isArray(rec?.defenderScanLog) ? rec.defenderScanLog : [])
       .filter((s) => withinDays(s?.at, now, 30)).length,
+    // Paid Knight PC proof lines: backup last-verified age from the
+    // latest report carrying one, tune-up fixes applied. "Last
+    // verified" only — never a claim files are backed up.
+    backupLastVerifiedAgeDays: (() => {
+      const reports = (Array.isArray(rec?.sentinelReports) ? rec.sentinelReports : [])
+        .filter((r) => r?.schemaVersion >= 5 &&
+          Number.isFinite(r.metrics?.backupLastVerifiedAgeDays));
+      return reports.length
+        ? reports.at(-1).metrics.backupLastVerifiedAgeDays : null;
+    })(),
+    tuneupFixesApplied: (Array.isArray(rec?.tuneupFixLog) ? rec.tuneupFixLog : [])
+      .filter((f) => f?.result === "applied" && withinDays(f.at, now, 30)).length,
     needingAttentionNow: needingAttention,
     needingAttentionAtWindowStart: Number.isFinite(firstRisk) ? firstRisk : null,
     // Net change only — never "risks closed by us" without evidence.
