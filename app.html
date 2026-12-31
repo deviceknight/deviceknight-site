@@ -32,6 +32,8 @@
 <div id="changesBox" style="display:none"><h2>What’s changed</h2><div id="changesList"></div></div>
 <div id="devices"></div>
 <div id="deviceDetail" style="display:none"></div>
+<div id="scamBox" style="display:none;border:2px solid #f87171;border-radius:14px;padding:16px;margin:16px 0"><h2>⚠ Scam guard alert</h2><div id="scamList"></div></div>
+<div id="censusBox" style="display:none;border:1px solid #2a3a5c;border-radius:14px;padding:16px;margin:16px 0"><h2>Your computers — plain verdicts</h2><div id="censusList"></div><p class="small">Guidance from the checks shown, dated by last scan — not a guarantee any PC is safe.</p></div>
 <div id="pcBox"><h2>This computer — PC check</h2>
 <p class="small">Runs automatically when you click “Scan My Home with DeviceKnight” on your desktop. No separate download, nothing to paste. It checks common Windows security settings only — it is <b>not a clean verdict</b> and never proves this PC is free of malware, spyware, or trackers.</p>
 <div id="pcLatest"><p class="small">No PC check yet. Click “Scan My Home with DeviceKnight” on your desktop — the PC check runs automatically with the home scan.</p></div></div>
@@ -46,16 +48,16 @@ const $=id=>document.getElementById(id);
 const api=async(body)=>fetch('/.netlify/functions/api',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-deviceknight':'1'},body:JSON.stringify(body)});
 let downloadName='';let lastDevices=[];let selectedKey='';let lastScanAt='';let fwResults={};let guidanceQueued=new Set();let scrolledUpdates=false;
 let detailSig='';let confirmOpenKey='';let confirmFwValue=null;let pollSeq=0;let pollTimer=null;
-let defenderScanQueued=false;let firewallFixQueue=[];let firewallFixLog=[];let fwConfirmKey='';let lastPcReport=null;let plan='pilot';let attention={needingAttention:0,pcWorthALook:null,changes:0};
+let defenderScanQueued=false;let firewallFixQueue=[];let firewallFixLog=[];let scamAlerts=[];let pcCensus=[];let backupCheck=null;let tuneupCheck=null;let tuneupFixQueue=[];let tuneupFixLog=[];let tuneupConfirmKey='';let fwConfirmKey='';let lastPcReport=null;let plan='pilot';let attention={needingAttention:0,pcWorthALook:null,changes:0};
 const isFree=()=>plan==='free';
 const UPGRADE='Knight plan — coming at launch. Founding 50 included free during pilot.';
-function notePlan(d){if(d&&d.plan)plan=d.plan;if(d&&d.attention)attention=d.attention;if(d)defenderScanQueued=Boolean(d.defenderScanQueued);if(d&&Array.isArray(d.firewallFixQueue))firewallFixQueue=d.firewallFixQueue;if(d&&Array.isArray(d.firewallFixLog))firewallFixLog=d.firewallFixLog;}
+function notePlan(d){if(d&&d.plan)plan=d.plan;if(d&&d.attention)attention=d.attention;if(d)defenderScanQueued=Boolean(d.defenderScanQueued);if(d&&Array.isArray(d.firewallFixQueue))firewallFixQueue=d.firewallFixQueue;if(d&&Array.isArray(d.firewallFixLog))firewallFixLog=d.firewallFixLog;if(d&&Array.isArray(d.scamAlerts))scamAlerts=d.scamAlerts;if(d&&Array.isArray(d.pcCensus))pcCensus=d.pcCensus;if(d)backupCheck=d.backupCheck||null;if(d)tuneupCheck=d.tuneupCheck||null;if(d&&Array.isArray(d.tuneupFixQueue))tuneupFixQueue=d.tuneupFixQueue;if(d&&Array.isArray(d.tuneupFixLog))tuneupFixLog=d.tuneupFixLog;}
 function show(d){$('register').style.display='none';$('dash').style.display='block';
  if(d&&d.home)$('title').textContent=d.home+' dashboard';
  if(d&&d.code)$('code').textContent=d.code;
  if(d&&d.downloadName){downloadName=d.downloadName;$('download').download=downloadName;}
  if(d)$('setPwBox').style.display=d.hasPassword?'none':'block';
- if(d){notePlan(d);renderPc(d.sentinelLatest||null);renderChanges(d.changeEvents||[]);renderProof(d.proof||null);}
+ if(d){notePlan(d);renderPc(d.sentinelLatest||null);renderChanges(d.changeEvents||[]);renderProof(d.proof||null);renderScam();renderCensus();}
  poll();if(!pollTimer)pollTimer=setInterval(poll,5000);}
 let authBusy=false;
 async function reg(){if(authBusy)return;$('error').textContent='';
@@ -125,7 +127,7 @@ async function poll(){const seq=++pollSeq;let r=await fetch('/.netlify/functions
  $('setPwBox').style.display=d.hasPassword?'none':'block';
  let list=d.devices||[];
  $('status').textContent=list.length?list.length+' device(s) found. Last scan: '+(d.updated?new Date(d.updated).toLocaleString():''):'Waiting for your first scan…';
- lastScanAt=d.updated||'';notePlan(d);render(list);renderPc(d.sentinelLatest||null);renderChanges(d.changeEvents||[]);renderProof(d.proof||null);refreshDetail();}
+ lastScanAt=d.updated||'';notePlan(d);render(list);renderPc(d.sentinelLatest||null);renderChanges(d.changeEvents||[]);renderProof(d.proof||null);renderScam();renderCensus();refreshDetail();}
 
 const PC_CHECKS={
 'DK-DEF-AV':['Antivirus protection','fix','Open Windows Security → Virus & threat protection and turn protection on — or confirm your other antivirus (Norton, McAfee, etc.) is on, since Defender steps aside when one is installed.','Antivirus is on.'],
@@ -163,12 +165,16 @@ const PC_CHECKS={
 'DK-FW-LOGGING':['Firewall logging','look','Firewall logging is off for at least one network type, so blocked-connection records are not kept. You can approve turning it on in the firewall section below.','Firewall logging is on.'],
 'DK-NET-PROFILE':['Network type (private/public)','look','This network is set to public (or mixed). Public is stricter; private allows sharing with your own devices. Only switch to private on a home network you trust — see the firewall section below.','Network type looks right for home use.'],
 'DK-FW-SERVICE':['Windows Firewall service','fix','The Windows Firewall service itself is not running, so firewall protection may not be working at all. Restart this computer; if it stays off, ask us for help.','Windows Firewall service is running.'],
+'DK-BACKUP':['Backup / sync','fix','We could not verify a backup or sync service actively working in the last week — see the backup check below. Checking is not backing up; this reports what we could verify.','Backup/sync was verified active recently. That verifies the service is working, not that every file is in it.'],
+'DK-DISK-SPACE':['System drive free space','look','Your system drive is nearly full. Windows, updates, and sync struggle below about 15% free. We never delete your files.','System drive has healthy free space.'],
+'DK-DUP-AV':['Duplicate antivirus','look','More than one antivirus is active — they fight and slow the PC. Keep one; we recommend, we never uninstall for you.','One antivirus is active.'],
+'DK-STARTUP-HEAVY':['Heavy startup programs','look','Heavy programs start with Windows and slow sign-in — see the tune-up report below; you can approve disabling one, with undo.','No heavy startup programs flagged.'],
 'DK-KEYLOGGER':['Keylogger / spyware detection','look','','Not checked — this PC check cannot see inside other programs.'],
 'DK-TRACKING':['Tracker detection','look','','Not checked by this PC check.'],
 'DK-MALWARE':['Malware file scan','look','','Not checked by DeviceKnight itself — queue a Defender quick scan below; Defender does the malware scanning.']};
-const PC_METRIC_TEXT={'DK-PERSIST-TASKS':['scheduledTaskCount','',' non-Windows scheduled task(s).'],'DK-PERSIST-SERVICES':['serviceCount','',' auto-start non-Windows service(s).'],'DK-PERSIST-WMI':['wmiConsumerCount','',' WMI consumer(s).'],'DK-SUSPICIOUS-PROC':['suspiciousProcessCount','',' flagged program(s).'],'DK-DEF-FULLSCAN':['defenderFullScanAgeDays','Last full scan was ',' day(s) ago.'],'DK-HOSTS':['hostsFlaggedCount','',' flagged redirect(s).'],'DK-DEF-SIG':['defenderSignatureAgeDays','Antivirus definitions are ',' day(s) old.'],'DK-DEF-QUICKSCAN':['defenderQuickScanAgeDays','Last quick scan was ',' day(s) ago.'],'DK-DEF-HISTORY':['defenderDetectionCount','',' past detection(s) reported.'],'DK-WIN-UPDATE':['windowsUpdateAgeDays','Last Windows update installed ',' day(s) ago.'],'DK-STARTUP':['startupCount','',' program(s) start with Windows.'],'DK-REMOTE-TOOLS':['remoteAccessToolCount','',' remote-access tool(s) found.'],'DK-EXT-CHROME':['chromeRiskyExtensionCount','',' broad-permission extension(s) of '],'DK-EXT-EDGE':['edgeRiskyExtensionCount','',' broad-permission extension(s) of '],'DK-FW-RULES':['fwFlaggedRuleCount','',' flagged firewall rule(s).']};
+const PC_METRIC_TEXT={'DK-PERSIST-TASKS':['scheduledTaskCount','',' non-Windows scheduled task(s).'],'DK-PERSIST-SERVICES':['serviceCount','',' auto-start non-Windows service(s).'],'DK-PERSIST-WMI':['wmiConsumerCount','',' WMI consumer(s).'],'DK-SUSPICIOUS-PROC':['suspiciousProcessCount','',' flagged program(s).'],'DK-DEF-FULLSCAN':['defenderFullScanAgeDays','Last full scan was ',' day(s) ago.'],'DK-HOSTS':['hostsFlaggedCount','',' flagged redirect(s).'],'DK-DEF-SIG':['defenderSignatureAgeDays','Antivirus definitions are ',' day(s) old.'],'DK-DEF-QUICKSCAN':['defenderQuickScanAgeDays','Last quick scan was ',' day(s) ago.'],'DK-DEF-HISTORY':['defenderDetectionCount','',' past detection(s) reported.'],'DK-WIN-UPDATE':['windowsUpdateAgeDays','Last Windows update installed ',' day(s) ago.'],'DK-STARTUP':['startupCount','',' program(s) start with Windows.'],'DK-REMOTE-TOOLS':['remoteAccessToolCount','',' remote-access tool(s) found.'],'DK-EXT-CHROME':['chromeRiskyExtensionCount','',' broad-permission extension(s) of '],'DK-EXT-EDGE':['edgeRiskyExtensionCount','',' broad-permission extension(s) of '],'DK-FW-RULES':['fwFlaggedRuleCount','',' flagged firewall rule(s).'],'DK-BACKUP':['backupLastVerifiedAgeDays','Last verified ',' day(s) ago.'],'DK-DISK-SPACE':['diskFreePercent','','% free.'],'DK-DUP-AV':['antivirusCount','',' active antivirus program(s).'],'DK-STARTUP-HEAVY':['startupHeavyCount','',' heavy startup item(s).']};
 let lastPcSig='';
-function pcSig(report){return report?JSON.stringify([report.scanId,report.pcConfirmation||null,report.checks||{},report.metrics||{},report.deep||null,defenderScanQueued,firewallFixQueue,firewallFixLog]):'';}
+function pcSig(report){return report?JSON.stringify([report.scanId,report.pcConfirmation||null,report.checks||{},report.metrics||{},report.deep||null,defenderScanQueued,firewallFixQueue,firewallFixLog,backupCheck,tuneupCheck,tuneupFixQueue,tuneupFixLog,tuneupConfirmKey]):'';}
 function pcMetricLine(code,report){const m=PC_METRIC_TEXT[code];if(!m||!report.metrics)return'';const v=report.metrics[m[0]];if(v===null||v===undefined)return'';
  let line=m[1]+v+m[2];
  if(code==='DK-EXT-CHROME'&&report.metrics.chromeExtensionCount!==null)line+=report.metrics.chromeExtensionCount+' total.';
@@ -181,6 +187,10 @@ function renderPc(report){
    ?'PC scanning detail is part of Knight. Your free scan still lists every device it finds. '+UPGRADE
    :attention.pcWorthALook+' thing(s) worth a look on this computer'+(attention.deepFlagged?' (including '+attention.deepFlagged+' deep-check flag(s))':'')+' — Knight shows what and how to fix it. '+UPGRADE)];
   if(attention.firewallFlagged)parts.push(el('p','small',attention.firewallFlagged+' firewall thing(s) worth a look on this computer — Knight shows what they are and can queue fixes you approve. '+UPGRADE));
+  if(attention.scamAlerts)parts.push(el('p','small',attention.scamAlerts+' scam-guard alert(s) on this computer — a remote-access tool changed since your last scan. Knight shows which one and what to do. '+UPGRADE));
+  if(attention.backupFlagged)parts.push(el('p','small','Your backup could not be verified recently — Knight shows what we checked and when it last verified. '+UPGRADE));
+  if(attention.tuneupFlagged)parts.push(el('p','small',attention.tuneupFlagged+' tune-up item(s) on this computer — Knight shows the report and fixes you can approve. '+UPGRADE));
+  if(attention.censusFlagged)parts.push(el('p','small',attention.censusFlagged+' computer(s) in your home should not be used for banking yet — Knight shows the plain verdicts. '+UPGRADE));
   parts.push(helpLink('pc'));wrap.replaceChildren(...parts);return}
  lastPcReport=report;
  if(!report){lastPcSig='';wrap.replaceChildren(el('p','small','No PC check yet. Click “Scan My Home with DeviceKnight” on your desktop — the PC check runs automatically with the home scan.'));renderFirewall(null,wrap);return}
@@ -216,7 +226,7 @@ function renderPc(report){
      let r=await api({action:snoozed?'pc-confirm-undo':'pc-confirm'});
      if(r.ok){btn.textContent='Saved ✓';lastPcSig='';await poll();}else{btn.disabled=false;btn.textContent='Try again';$('dashMsg').textContent='That confirmation did not save. Please try again.';}});
     row.append(btn);}
-   wrap.append(row);});});renderDeep(report,wrap);renderFirewall(report,wrap);}
+   wrap.append(row);});});renderDeep(report,wrap);renderFirewall(report,wrap);renderKnight(report,wrap);}
 
 function renderDeep(report,wrap){
  const deep=report.deep;const box=el('div','fwbox');
@@ -360,6 +370,113 @@ function renderFirewall(report,wrap){
    box.append(row);});}
  wrap.append(box);}
 
+let lastScamSig='';
+function renderScam(){const box=$('scamBox');const list=$('scamList');if(!box||!list)return;
+ const sig=JSON.stringify([plan,scamAlerts]);if(sig===lastScamSig)return;lastScamSig=sig;
+ if(isFree()||!scamAlerts.length){box.style.display='none';return}
+ box.style.display='block';list.replaceChildren();
+ scamAlerts.forEach(a=>{
+  const what=a.kind==='now-running'?'started running since your last scan':a.kind==='new-running'?'appeared and is running since your last scan':'was installed since your last scan';
+  list.append(el('p','',a.name+' '+what+'. Remote-access tools are how tech-support scammers get in. If you did not install or start it yourself — especially after a pop-up or phone call — do not use this PC for banking, and get help now. We watch for the tools scammers leave behind; no tool can make a PC scam-proof.'));
+  const row=el('div');const help=document.createElement('a');help.className='helpLink';help.href='/help.html?topic=scam';help.textContent='Is this real? Get help now →';row.append(help);
+  const btn=el('button','upd','I installed this myself');
+  btn.addEventListener('click',async()=>{btn.disabled=true;
+   let r=await api({action:'scam-alert-ack',scanId:a.scanId,name:a.name});
+   if(r.ok){scamAlerts=scamAlerts.filter(x=>x!==a);lastScamSig='';renderScam();}else{btn.disabled=false;btn.textContent='Try again';}});
+  row.append(btn);list.append(row);});}
+let lastCensusSig='';
+function renderCensus(){const box=$('censusBox');const list=$('censusList');if(!box||!list)return;
+ const sig=JSON.stringify([plan,pcCensus]);if(sig===lastCensusSig)return;lastCensusSig=sig;
+ if(isFree()||!pcCensus.length){box.style.display='none';return}
+ box.style.display='block';list.replaceChildren();
+ const labels={banking:['green','OK for banking'],'email-only':['orange','Email only for now'],retire:['red','Retire / keep offline'],unknown:['gray','Not enough info'],'not-checked':['gray','Not checked yet']};
+ pcCensus.forEach(c=>{const row=el('div','device');const lab=labels[c.verdict]||labels.unknown;
+  row.append(el('span','bar '+lab[0]));
+  const main=el('div');main.append(el('b','',c.label),document.createElement('br'),
+   el('span','small',(c.operatingSystem?c.operatingSystem+' · ':'')+(c.reasons||[]).join(' ')+(c.lastCheckedAt?' Last checked '+new Date(c.lastCheckedAt).toLocaleDateString()+'.':'')));
+  row.append(main,el('span','pill '+lab[0],lab[1]));list.append(row);});}
+function renderKnight(report,wrap){
+ const deep=report&&report.deep?report.deep:null;
+ const backup=deep?deep.backup:null;const tuneup=deep?deep.tuneup:null;
+ const box=el('div','fwbox');box.append(el('h3','pcgroup','Backup check'));
+ if(!backup){box.append(el('p','small','Run a fresh scan with the latest DeviceKnight to add the backup check: is OneDrive, Google Drive, Dropbox, or File History actually working, and when did it last verify? Metadata only — no file names or contents.'));}
+ else{
+  if(backupCheck)box.append(el('p','small',backupCheck.headline));
+  (backup.providers||[]).forEach(p=>box.append(kv(p.label,p.present?(p.running===true?'Running':p.running===false?'Installed, not running':'Present')+(p.lastActivityAgeDays!==null&&p.lastActivityAgeDays!==undefined?' · last file activity '+p.lastActivityAgeDays+' day(s) ago':''):'Not found')));
+  const fh=backup.fileHistory||{};
+  box.append(kv('File History',fh.enabled===true?'On'+(fh.lastBackupAgeDays!==null&&fh.lastBackupAgeDays!==undefined?' · last backup '+fh.lastBackupAgeDays+' day(s) ago':''):fh.enabled===false?'Off':'Not reported'));
+  box.append(kv('External drive present',backup.externalDrivePresent===true?'Yes':backup.externalDrivePresent===false?'No':'Not reported'));
+  box.append(el('p','small','“Last verified” means we saw the service active — checking is not backing up, and it does not prove any particular photo or file is in the backup. Open the service to confirm your important folders are included.'));
+ }
+ wrap.append(box);
+ const tbox=el('div','fwbox');tbox.append(el('h3','pcgroup','Tune-up report'));
+ if(!tuneup){tbox.append(el('p','small','Run a fresh scan with the latest DeviceKnight to add the tune-up report: startup load, disk pressure, duplicate antivirus, temporary files — with an honest verdict when it is the hardware, not the software.'));}
+ else{
+  tbox.append(kv('Programs starting with Windows',tuneup.startupTotal===null||tuneup.startupTotal===undefined?'Not reported':String(tuneup.startupTotal)));
+  tbox.append(kv('System drive free',tuneup.diskFreePercent===null||tuneup.diskFreePercent===undefined?'Not reported':tuneup.diskFreePercent+'% ('+(tuneup.diskFreeGb??'?')+' of '+(tuneup.diskTotalGb??'?')+' GB)'));
+  tbox.append(kv('Temporary files',tuneup.tempMb===null||tuneup.tempMb===undefined?'Not reported':'About '+tuneup.tempMb+' MB'));
+  tbox.append(kv('Antivirus active',(tuneup.antivirus||[]).filter(a=>a.active).map(a=>a.name).join(', ')||'None reported active'));
+  if(tuneupCheck){(tuneupCheck.findings||[]).forEach(f=>tbox.append(el('p','small',f)));
+   if(tuneupCheck.hardware)tbox.append(el('p','small',tuneupCheck.hardware));
+   if(!(tuneupCheck.findings||[]).length)tbox.append(el('p','small','No tune-up findings worth a look in the latest check.'));}
+  (tuneup.startupHeavy||[]).forEach(h=>{
+   const row=el('div','device');row.append(el('span','bar orange'));
+   const main=el('div');main.append(el('b','','Disable '+h.name+' at startup'),document.createElement('br'),
+    el('span','small','Stops it launching every sign-in. It still works when you open it yourself. Snapshot saved on that PC first; undo available after it applies.'));
+   row.append(main);
+   const queued=tuneupFixQueue.some(q=>q.action==='disable-startup'&&q.target===h.name);
+   if(queued){const btn=el('button','upd','Fix queued — click “Scan My Home” to apply');btn.disabled=true;row.append(btn);}
+   else if(tuneupConfirmKey===h.name){
+    const confirmBox=el('div');
+    confirmBox.append(el('p','small','Queue this fix? It applies on the next scan on that PC. A snapshot is saved on that PC first, undo is available here after it applies, and nothing changes silently — only this fix, only because you approved it.'));
+    const yes=el('button','upd','Yes, queue this fix');const no=el('button','upd','Cancel');
+    no.addEventListener('click',()=>{tuneupConfirmKey='';lastPcSig='';renderPc(lastPcReport);});
+    yes.addEventListener('click',async()=>{yes.disabled=true;yes.textContent='Queuing…';
+     let r=await api({action:'tuneup-fix-request',fixAction:'disable-startup',target:h.name});
+     let d=await r.json().catch(()=>({}));
+     if(r.ok){tuneupConfirmKey='';if(Array.isArray(d.tuneupFixQueue))tuneupFixQueue=d.tuneupFixQueue;
+      $('dashMsg').textContent='Fix queued. Click “Scan My Home with DeviceKnight” on that PC to apply it.';
+      lastPcSig='';renderPc(lastPcReport);await poll();}
+     else{yes.disabled=false;yes.textContent='Try again';}});
+    confirmBox.append(yes,no);row.append(confirmBox);
+   }else{const btn=el('button','upd','Fix this');
+    btn.addEventListener('click',()=>{tuneupConfirmKey=h.name;lastPcSig='';renderPc(lastPcReport);});
+    row.append(btn);}
+   tbox.append(row);});
+  if(tuneupFixQueue.length){tbox.append(el('h3','pcgroup','Queued tune-up fixes'));
+   tuneupFixQueue.forEach(q=>{const row=el('div','device');row.append(el('span','bar gray'));
+    const main=el('div');main.append(el('b','',(q.action==='disable-startup'?'Disable ':'Re-enable ')+q.target+' at startup'+(q.undoOf?' (undo)':'')),
+     document.createElement('br'),el('span','small','Queued '+(q.requestedAt?new Date(q.requestedAt).toLocaleString():'')+' — applies on the next scan on that PC.'));
+    row.append(main);
+    const btn=el('button','upd','Cancel fix');
+    btn.addEventListener('click',async()=>{btn.disabled=true;
+     let r=await api({action:'tuneup-fix-cancel',id:q.id});
+     let d=await r.json().catch(()=>({}));
+     if(r.ok){if(Array.isArray(d.tuneupFixQueue))tuneupFixQueue=d.tuneupFixQueue;lastPcSig='';renderPc(lastPcReport);await poll();}
+     else{btn.disabled=false;btn.textContent='Try again';}});
+    row.append(btn);tbox.append(row);});}
+  if(tuneupFixLog.length){tbox.append(el('h3','pcgroup','Tune-up fix history'));
+   [...tuneupFixLog].reverse().forEach(e=>{const row=el('div','device');
+    const color=e.result==='applied'?'green':e.result==='needs-admin'?'orange':'gray';
+    row.append(el('span','bar '+color));
+    const main=el('div');main.append(el('b','',(e.action==='disable-startup'?'Disable ':'Re-enable ')+e.target+' at startup'+(e.undoOf?' (undo)':'')),
+     document.createElement('br'),el('span','small',(e.result==='applied'?'Applied':e.result==='needs-admin'?'Needs admin permission — still queued':'Did not apply')+(e.at?' · '+new Date(e.at).toLocaleString():'')));
+    row.append(main);
+    const alreadyUndone=tuneupFixLog.some(x=>x.undoOf===e.id&&x.result==='applied');
+    const undoQueued=tuneupFixQueue.some(q=>q.undoOf===e.id);
+    if(e.result==='applied'&&e.action==='disable-startup'&&e.prev===true&&!alreadyUndone){
+     const btn=el('button','upd',undoQueued?'Undo queued — click “Scan My Home” to apply':'Undo this fix');
+     btn.disabled=undoQueued;
+     btn.addEventListener('click',async()=>{btn.disabled=true;
+      let r=await api({action:'tuneup-fix-undo',id:e.id});
+      let d=await r.json().catch(()=>({}));
+      if(r.ok){if(Array.isArray(d.tuneupFixQueue))tuneupFixQueue=d.tuneupFixQueue;lastPcSig='';renderPc(lastPcReport);await poll();}
+      else{btn.disabled=false;btn.textContent='Try again';}});
+     row.append(btn);}
+    tbox.append(row);});}
+ }
+ wrap.append(tbox);}
+
 function dayName(iso){try{return new Date(iso).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});}catch{return'';}}
 let lastChangesKey='';
 function renderChanges(events){
@@ -407,7 +524,7 @@ function renderProof(proof){
  box.style.display='block';list.replaceChildren();
  const rows=[['Scans run',proof.scans],['Devices on your network now',proof.devicesNow],
  ['New devices spotted',proof.newDevices],['Firmware changes confirmed by scan',proof.firmwareChangesObserved],
- ['Update guidance requested',proof.guidanceRequested],['Confirmed up to date by you',proof.ownerConfirmations||0],['Firmware checks run',proof.firmwareChecks],['Deep threat checks run',proof.deepThreatChecks||0],['Defender scans run',proof.defenderScansRun||0],['Firewall fixes applied',proof.firewallFixesApplied||0],
+ ['Update guidance requested',proof.guidanceRequested],['Confirmed up to date by you',proof.ownerConfirmations||0],['Firmware checks run',proof.firmwareChecks],['Deep threat checks run',proof.deepThreatChecks||0],['Defender scans run',proof.defenderScansRun||0],['Firewall fixes applied',proof.firewallFixesApplied||0],['Tune-up fixes applied',proof.tuneupFixesApplied||0],['Backup last verified (days ago)',proof.backupLastVerifiedAgeDays===null||proof.backupLastVerifiedAgeDays===undefined?'Not verified':proof.backupLastVerifiedAgeDays],
  ['Devices needing attention now',proof.needingAttentionNow]];
  if(proof.attentionNetChange!==null&&proof.attentionNetChange!==undefined)
   rows.push(['Change in devices needing attention (30 days)',(proof.attentionNetChange>0?'+':'')+proof.attentionNetChange]);

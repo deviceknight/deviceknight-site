@@ -58,7 +58,7 @@ export function stripDeviceForFree(device) {
 
 // Tease counts are the only paid-derived numbers a free account gets:
 // how many need attention, never which ones or why.
-export function attentionCounts(devices, sentinelLatest, changeEvents) {
+export function attentionCounts(devices, sentinelLatest, changeEvents, extra = {}) {
   const needingAttention = (devices || [])
     .filter((d) => d.status === "orange" || d.status === "red").length;
   const checks = sentinelLatest?.checks || {};
@@ -80,6 +80,22 @@ export function attentionCounts(devices, sentinelLatest, changeEvents) {
       + ["domain", "private", "public"].filter((n) => fw.profiles?.[n]?.enabled === false).length
       + ["domain", "private", "public"].filter((n) => fw.profiles?.[n]?.logging === false).length
       + (fw.networkProfile === "public" || fw.networkProfile === "mixed" ? 1 : 0)
+    : null;
+  // Paid Knight PC features (Dec 31): counts only for free —
+  // scam-guard alerts, backup/tune-up findings, census verdicts
+  // needing attention. Never names, providers, or reasons.
+  out.scamAlerts = Number.isInteger(extra.scamAlerts) ? extra.scamAlerts : 0;
+  out.censusFlagged = Number.isInteger(extra.censusFlagged) ? extra.censusFlagged : 0;
+  const backup = deep?.backup;
+  out.backupFlagged = backup
+    ? ((backup.providers || []).some((p) => p.present && p.running === true) &&
+       !backup.diskFullRisk ? 0 : 1)
+    : null;
+  const tuneup = deep?.tuneup;
+  out.tuneupFlagged = tuneup
+    ? (tuneup.startupHeavy?.length || 0)
+      + (tuneup.duplicateAntivirus ? 1 : 0)
+      + (Number.isFinite(tuneup.diskFreePercent) && tuneup.diskFreePercent < 15 ? 1 : 0)
     : null;
   return out;
 }

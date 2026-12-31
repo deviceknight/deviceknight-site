@@ -57,7 +57,13 @@ export const FIRMWARE_CATALOG = [
     id: "amplifi-alien",
     maker: "AmpliFi", makerRe: /amplifi|ubiquiti|afi-/i,
     family: "AmpliFi Alien",
-    match: (text) => /amplifi|ubiquiti/i.test(text) && /alien/i.test(text),
+    // "Alien" must come from maker/model evidence, or from the name
+    // only when maker/model name no other AmpliFi model: an AFI-HD
+    // renamed "AmpliFi Alien" is an HD, not an Alien (AFI-ALN is the
+    // Alien's own model code and counts as Alien evidence).
+    match: (text, fw, strong = "") => /amplifi|ubiquiti/i.test(text) &&
+      (/alien|afi-aln/i.test(strong) ||
+        (!/\bafi-[a-z]|\bhd\b|instant|gamer/i.test(strong) && /alien/i.test(text))),
     latestKnown: "4.0.6",
     supportUrl: "https://help.amplifi.com/hc/en-us/articles/231456348-Firmware-Release-Notes",
     howTo: "Open the AmpliFi app → tap the router → Update. The app checks and offers the update if one is available. Wi-Fi drops briefly while it restarts.",
@@ -149,10 +155,22 @@ export function parseVersion(v) {
   const kw = s.match(/(?:version|ver\.?|firmware|fw|release)\s*[:#]?\s*v?(\d+(?:\.\d+)+)/i);
   const m = kw || s.match(/v?(\d+(?:\.\d+)+)/i);
   if (!m) return null;
-  // Letter/dash suffix glued to the version (4.0.6a, 4.0.6-beta) is a
-  // different, unverified build — not the catalogued release.
+  if (!kw) {
+    // No version keyword anchors the number, so it must stand alone:
+    // glued to a word/sign ("beta4.0.6", "-4.0.6") it is not a plain
+    // release, and a second, different dotted number ("2026.12.30
+    // (4.0.5)", "hardware 9.9 rev 4.0.5") makes which one is the
+    // firmware ambiguous. Ambiguous degrades to cant-tell, never to
+    // picking the larger/first number and claiming up-to-date.
+    if (m.index > 0 && /[a-z0-9._-]/i.test(s[m.index - 1])) return null;
+    const all = [...s.matchAll(/\d+(?:\.\d+)+/g)].map((x) => x[0]);
+    if (new Set(all).size > 1) return null;
+  }
+  // Letter/dash/plus suffix glued to the version (4.0.6a, 4.0.6-beta,
+  // 4.0.6+build999) is a different, unverified build — not the
+  // catalogued release.
   const rest = s.slice(m.index + m[0].length);
-  if (/^[-_]?[a-z]/i.test(rest)) return null;
+  if (/^[-_]?[a-z]/i.test(rest) || /^\+[a-z0-9]/i.test(rest)) return null;
   return m[1];
 }
 
@@ -188,14 +206,28 @@ export function deviceText(d) {
 export function assessFirmware(device) {
   const reported = String(device?.firmware || device?.firmwareVersion || "").trim() || null;
   const text = deviceText(device);
-  if (/computer|windows|macbook|imac|linux/i.test(text) || device?.operatingSystem) {
+  if (/computer|windows|macbook|imac|mac[-_ ]?mini|linux/i.test(text) || device?.operatingSystem) {
+    // Guidance must name the right OS: a MacBook told to open Windows
+    // Update (or a Linux box likewise) is wrong help, not honest help.
+    const osText = `${text} ${device?.operatingSystem || ""}`;
+    const isMac = /macbook|imac|mac[-_ ]?mini|macos|os x/i.test(osText) && !/windows/i.test(osText);
+    const isLinux = !isMac && /linux|ubuntu|debian|fedora/i.test(osText) && !/windows/i.test(osText);
+    const osName = isMac ? "macOS" : isLinux ? "your system" : "Windows";
     return { reported, maker: device?.manufacturer || null, family: "Computer",
-      latestKnown: null, supportUrl: "https://support.microsoft.com/en-us/windows/get-the-latest-windows-update-7d8f2551-71df-4503-8c6f-0f28b0a6d2c5",
-      howTo: "Settings → Windows Update → Check for updates. Install what is offered, then restart if asked.",
+      latestKnown: null,
+      supportUrl: isMac ? "https://support.apple.com/en-us/108382"
+        : isLinux ? null
+        : "https://support.microsoft.com/en-us/windows/get-the-latest-windows-update-7d8f2551-71df-4503-8c6f-0f28b0a6d2c5",
+      howTo: isMac ? "Apple menu → System Settings → General → Software Update. Install what is offered, then restart if asked."
+        : isLinux ? "Open your system's software updater and install what is offered, then restart if asked."
+        : "Settings → Windows Update → Check for updates. Install what is offered, then restart if asked.",
       note: "Computers update through their operating system, not device firmware.",
-      checkedDate: FIRMWARE_CHECKED_DATE, verdict: "cant-tell", headline: "Check Windows Update",
+      checkedDate: FIRMWARE_CHECKED_DATE, verdict: "cant-tell",
+      headline: isMac ? "Check for macOS updates" : isLinux ? "Check for system updates" : "Check Windows Update",
       detail: (device?.operatingSystem ? `Operating system: ${device.operatingSystem}. ` : "") +
-        "This computer updates through Windows Update, not firmware. The PC check tracks how recent its Windows updates are; confirm above once you have checked." };
+        `This computer updates through ${osName === "your system" ? "its operating system" : osName + " Update"}, not firmware.` +
+        (isMac || isLinux ? " Confirm above once you have checked."
+          : " The PC check tracks how recent its Windows updates are; confirm above once you have checked.") };
   }
   // Evidence gate: a name/hostname alone must not claim a maker's
   // firmware verdict when the scan's manufacturer/vendor/model say
@@ -218,7 +250,7 @@ export function assessFirmware(device) {
     // Match on the parsed release version so a build-number prefix
     // cannot pick the wrong family/train; prereleases parse to null
     // and fall through to the generic maker-check entry.
-    return e.match(evidence, parsed || "");
+    return e.match(evidence, parsed || "", strong);
   }) || null;
 
   const base = {
