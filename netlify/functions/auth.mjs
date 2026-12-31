@@ -37,12 +37,22 @@ export async function createLoginToken(store, homeCode, now = Date.now()) {
 // whose claims land within the settle window; it is not a substitute for
 // a transactional store (documented residual risk).
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Fail closed on a corrupt record: a missing/unparseable expiry is
+// expired, never immortal (Date.parse garbage is NaN, and NaN <= now
+// is false — QA Dec 31 pass 5).
+const unexpired = (rec, now) => {
+  // typeof check matters: Date.parse(12345) coerces to year 12345.
+  const exp = typeof rec?.expires === "string" ? Date.parse(rec.expires) : NaN;
+  return Number.isFinite(exp) && exp > now &&
+    typeof rec.homeCode === "string" && rec.homeCode.length > 0;
+};
+
 export async function verifyLoginToken(store, token, now = Date.now(), settleMs = 75) {
   if (!token) return null;
   const hash = hashToken(token);
   const key = "login:" + hash;
   const rec = await store.get(key, { type: "json" });
-  if (!rec || rec.used || Date.parse(rec.expires) <= now) return null;
+  if (!rec || rec.used || !unexpired(rec, now)) return null;
   const attemptId = newToken();
   const claimPrefix = `login-claim:${hash}:`;
   await store.setJSON(claimPrefix + attemptId, {
@@ -61,7 +71,7 @@ export async function verifyLoginToken(store, token, now = Date.now(), settleMs 
   if (claims[0] !== attemptId) return null;
   // Re-read before issuing: a prior sequential redemption may have landed.
   const fresh = await store.get(key, { type: "json" });
-  if (!fresh || fresh.used || Date.parse(fresh.expires) <= now) return null;
+  if (!fresh || fresh.used || !unexpired(fresh, now)) return null;
   fresh.used = true; fresh.usedAt = new Date(now).toISOString(); fresh.usedBy = attemptId;
   await store.setJSON(key, fresh);
   return fresh.homeCode;
@@ -155,7 +165,7 @@ export async function createSession(store, homeCode, now = Date.now()) {
 export async function sessionHome(store, token, now = Date.now()) {
   if (!token) return null;
   const rec = await store.get("session:" + hashToken(token), { type: "json" });
-  if (!rec || Date.parse(rec.expires) <= now) return null;
+  if (!rec || !unexpired(rec, now)) return null;
   return rec.homeCode;
 }
 export async function destroySession(store, token) {
@@ -224,5 +234,5 @@ export async function ensureUploadToken(store, rec, extraFields = {}) {
 export async function homeForUploadToken(store, token) {
   if (!token) return null;
   const idx = await store.get("upload:" + hashToken(token), { type: "json" });
-  return idx?.homeCode || null;
+  return typeof idx?.homeCode === "string" && idx.homeCode ? idx.homeCode : null;
 }

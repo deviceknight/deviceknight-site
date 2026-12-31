@@ -340,8 +340,26 @@ export function createHandler(store, env = process.env) {
       }
       if (req.method !== "POST") return json({ error: "method not allowed" }, 405, { allow: "GET, POST" });
 
-      const contentType = (req.headers.get("content-type") || "").toLowerCase();
-      if (!contentType.includes("application/json")) return fail(415, "unsupported media type");
+      // Strict media-type essence, never a substring match: a
+      // CORS-safelisted "text/plain; application/json" simple request
+      // must not reach register/login (login CSRF, QA Dec 31 pass 5).
+      // Parameters (charset) are fine; every real client (app.html,
+      // scanner) sends exactly application/json.
+      const mediaType = (req.headers.get("content-type") || "")
+        .split(";")[0].trim().toLowerCase();
+      if (mediaType !== "application/json") return fail(415, "unsupported media type");
+      // Defense in depth: a browser POST whose Origin host differs
+      // from the target Host is cross-site and never mutates. Absent
+      // Origin (scanner, non-browser clients) is allowed — the strict
+      // media type + CSRF header already force a preflight cross-site.
+      const origin = req.headers.get("origin");
+      if (origin) {
+        let originHost = null;
+        try { originHost = new URL(origin).host; } catch { /* "null", garbage */ }
+        if (!originHost || originHost !== new URL(req.url).host) {
+          return fail(403, "forbidden");
+        }
+      }
       const text = await req.text();
       if (new TextEncoder().encode(text).length > LIMITS.bodyBytes) return fail(413, "request too large");
       let body;
