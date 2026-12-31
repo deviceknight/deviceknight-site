@@ -10,3 +10,17 @@
   X-Frame-Options="DENY"
   X-Content-Type-Options="nosniff"
   Permissions-Policy="camera=(), microphone=(), geolocation=()"
+
+# Publish root is "." — never serve repo internals (tests, package.json).
+# force=true so these win over static files that exist on disk.
+[[redirects]]
+  from = "/tests/*"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/package.json"
+  to = "/404.html"
+  status = 404
+  force = true

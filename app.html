@@ -1,29 +1,69 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DeviceKnight — Get started</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DeviceKnight — Get started</title><meta name="robots" content="noindex,nofollow"><meta name="description" content="Sign in to your DeviceKnight dashboard and scan your home network from your Windows PC."><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230b1220'/%3E%3Cpath d='M50 12 L80 24 V50 C80 70 66 82 50 90 C34 82 20 70 20 50 V24 Z' fill='%23f5c542'/%3E%3C/svg%3E">
 <style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0b1220;color:#eef2ff;margin:0;padding:24px}.wrap{max-width:680px;margin:40px auto}.card{background:#141d31;border:1px solid #2a3a5c;border-radius:18px;padding:28px}h1{font-size:32px;margin:0 0 10px}h2{margin-top:0}p{line-height:1.55;color:#c7d2ea}label{display:block;margin:16px 0 6px;font-weight:650}input{width:100%;box-sizing:border-box;padding:14px;border-radius:10px;border:1px solid #3a4d75;background:#0b1220;color:white;font-size:17px}button,.download{display:block;width:100%;box-sizing:border-box;text-align:center;margin-top:20px;padding:16px;border:0;border-radius:12px;background:#f5c542;color:#111827;font-size:18px;font-weight:800;cursor:pointer;text-decoration:none}.secondary{background:#243454;color:#eef2ff;font-size:16px}.steps{background:#0b1220;border-radius:12px;padding:6px 20px;margin:20px 0}.steps li{margin:14px 0;line-height:1.5}.warn{border-left:4px solid #f5c542;padding-left:14px}.small{font-size:14px;color:#93a4c4}.device{display:flex;gap:14px;align-items:stretch;padding:14px 0;border-bottom:1px solid #2a3a5c}.bar{width:8px;border-radius:99px;flex:none}.bar.green{background:#34d399}.bar.orange{background:#fb923c}.bar.red{background:#f87171}.pill{margin-left:auto;flex:none;font-weight:800;font-size:13px;padding:4px 10px;border-radius:999px;height:fit-content}.pill.green{background:rgba(52,211,153,.15);color:#6ee7a8}.pill.orange{background:rgba(251,146,60,.15);color:#fdba74}.pill.red{background:rgba(248,113,113,.15);color:#fca5a5}.upd{margin-left:10px;flex:none;width:auto;padding:8px 14px;font-size:14px;border-radius:999px}.upd:disabled{opacity:.6}.detail{display:none;width:100%;background:#0b1220;border:1px solid #2a3a5c;border-radius:12px;padding:14px;margin-top:10px}.detail.open{display:block}.detail div{display:flex;justify-content:space-between;gap:16px;padding:6px 0;border-bottom:1px solid #1c2947}.detail span{color:#93a4c4}.device{flex-wrap:wrap;cursor:pointer}.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:16px 0}.sum{background:#0b1220;border:1px solid #2a3a5c;border-radius:12px;padding:12px;text-align:center}.sum b{font-size:26px;display:block}.error{color:#fda4af}textarea{width:100%;box-sizing:border-box;padding:14px;border-radius:10px;border:1px solid #3a4d75;background:#0b1220;color:white;font-size:14px;font-family:ui-monospace,monospace}.bar.gray{background:#64748b}details{margin-top:28px;border-top:1px solid #2a3a5c;padding-top:18px}summary{cursor:pointer;font-weight:700;font-size:17px;padding:8px 0}.big{font-size:22px;padding:22px}.note{font-size:14px;color:#93a4c4;font-weight:400}.pill.gray{background:rgba(148,163,184,.15);color:#cbd5e1}.attention{background:rgba(245,197,66,.08);border-radius:12px;padding-left:10px;padding-right:10px}#updatesBox{border:1px solid #f5c542;border-radius:14px;padding:16px;margin:16px 0}#changesBox{border:1px solid #f87171;border-radius:14px;padding:16px;margin:16px 0}#proofBox{border:1px solid #2a3a5c;border-radius:14px;padding:16px;margin:16px 0}#helpBox{border:1px solid #f5c542;border-radius:14px;padding:16px;margin:16px 0}.helpLink{display:inline-block;margin-top:12px;font-weight:800;color:#f5c542}#pcBox{border:1px solid #2a3a5c;border-radius:14px;padding:16px;margin:16px 0}.pcgroup{margin:18px 0 6px;font-size:17px}#deviceDetail{border:1px solid #f5c542;border-radius:14px;padding:18px;margin:16px 0}.kv{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:1px solid #1c2947}.kv span{color:#93a4c4}.fwbox{background:#0b1220;border:1px solid #2a3a5c;border-radius:12px;padding:14px;margin:14px 0}.chev{margin-left:8px;color:#93a4c4;font-weight:800}@media(min-width:1024px){body{font-size:17px;padding:32px}.wrap{max-width:880px;margin:48px auto}.card{padding:38px}h1{font-size:40px}h2{font-size:28px}button,.download{font-size:19px;padding:18px}.big{font-size:24px;padding:24px}.small,.note{font-size:15px}summary{font-size:19px}.sum b{font-size:30px}.pcgroup{font-size:19px}}
 @media(min-width:1440px){body{font-size:18px}.wrap{max-width:960px}.card{padding:44px}h1{font-size:46px}h2{font-size:31px}button,.download{font-size:20px}.big{font-size:26px}}
+.togglePw{width:auto;display:inline-block;padding:8px 14px;font-size:14px;margin-top:8px}.hint{color:#f5c542;min-height:1em}.banner{border:1px solid #f5c542;background:rgba(245,197,66,.1);border-radius:12px;padding:14px 16px;margin:16px 0;line-height:1.55;color:#eef2ff}#handoffBox{border:1px solid #f5c542;border-radius:14px;padding:18px;margin:16px 0}#handoffBox ol,#scanLadder ol{line-height:1.6;color:#c7d2ea}#scanProgressBox{border:1px solid #2a3a5c;border-radius:14px;padding:16px;margin:16px 0}.progress{list-style:none;padding:0;margin:10px 0}.progress li{padding:8px 0 8px 14px;border-left:4px solid #3a4d75;color:#93a4c4;line-height:1.5}.progress li.done{border-left-color:#34d399;color:#eef2ff}.progress li.current{border-left-color:#f5c542;color:#eef2ff;font-weight:650}
 </style></head>
-<body><div style="background:#f5c542;color:#0b1220;padding:10px 16px;text-align:center;font-weight:600">Pilot phase — free scan and Founding 50 only. Paid plans are not available until launch.</div><main class="wrap">
+<body><div style="background:#f5c542;color:#0b1220;padding:10px 16px;text-align:center;font-weight:600">Pilot phase — free scan and Founding 50 only. Paid plans are not available until launch.</div><main class="wrap"><p class="banner" id="sessionBanner" role="alert" style="display:none"></p>
 <section class="card" id="register"><h1>Sign in</h1><p>Use the email and password you registered with.</p>
-<label for="signinEmail">Email</label><input id="signinEmail" type="email" autocomplete="email" placeholder="you@example.com">
+<label for="signinEmail">Email</label><input id="signinEmail" type="email" autocomplete="email" placeholder="you@example.com"><p class="small hint" id="signinEmailHint" aria-live="polite"></p>
 <label for="signinPassword">Password</label><input id="signinPassword" type="password" autocomplete="current-password" placeholder="Your password">
+<button type="button" class="secondary togglePw" id="showSigninPw" aria-pressed="false">Show password</button>
 <button id="signinBtn">Sign in to my dashboard</button><p class="error" id="signinError"></p>
-<button class="secondary" id="loginBtn">Forgot your password? Email me a sign-in link</button><p class="small" id="loginMsg"></p>
-<hr style="border-color:#2a3a5c;margin:24px 0"><h2>New here?</h2><p>Create your free dashboard first. Then one download scans your home — <b>no code to enter, ever.</b></p>
+<button class="secondary" id="loginBtn">Forgot your password?</button><p class="small" id="loginMsg" aria-live="polite"></p>
+<p class="small">Honest note for the pilot: password-recovery email is not switched on yet, so we will not promise an email that cannot arrive. If you are locked out, email <a href="mailto:support@deviceknight.com?subject=DeviceKnight%20password%20help">support@deviceknight.com</a> from the address you registered with and we will help you get back in.</p>
+<hr style="border-color:#2a3a5c;margin:24px 0"><h2>New here?</h2><p>Create your free dashboard first. Then one download scans your home — <b>no code to enter, ever.</b> The scan itself runs on a <b>Windows PC at home</b>: you can register here on your phone and finish on that PC, and we will show you how.</p>
 <button class="secondary" id="toggleReg">Create my free account</button>
 <div id="regForm" style="display:none">
-<label for="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+<label for="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com"><p class="small hint" id="regEmailHint" aria-live="polite"></p>
 <label for="home">Name for your home</label><input id="home" placeholder="Example: Lake House">
 <label for="regPassword">Choose a password (at least 8 characters)</label><input id="regPassword" type="password" autocomplete="new-password" placeholder="Choose a password">
+<button type="button" class="secondary togglePw" id="showRegPw" aria-pressed="false">Show password</button>
 <button id="regBtn">Create my dashboard</button><p class="error" id="error"></p><p class="small">Free for the Founding 50 until launch. No payment now.</p>
 </div></section>
 
 <section class="card" id="dash" style="display:none"><h1 id="title">Your dashboard</h1>
+<p class="banner" id="pollBanner" role="alert" style="display:none"></p>
+<p class="banner" id="staleBanner" role="alert" style="display:none"></p>
+<div id="handoffBox" style="display:none"><h2>The scan runs on your Windows PC at home</h2>
+<p>You are signed in on this phone or tablet — good start. The download itself is a Windows program, so it will not run here. Nothing is lost: your dashboard is ready, and results will appear here too.</p>
+<ol>
+<li><b>Send yourself the link</b> — copy it, or email it to yourself with the buttons below.</li>
+<li><b>Open it on your Windows PC at home</b> and sign in with the same email and password.</li>
+<li><b>Tap the gold Download button there</b> and open the downloaded file. Your devices appear by themselves, usually in 1–3 minutes.</li>
+</ol>
+<button id="copyLinkBtn">Copy the link for my PC</button>
+<p class="small" id="copyLinkMsg" aria-live="polite"></p>
+<a class="download secondary" id="emailSelfLink" href="mailto:?subject=DeviceKnight%20%E2%80%94%20open%20this%20on%20your%20Windows%20PC&amp;body=Open%20this%20link%20on%20your%20Windows%20PC%20at%20home%2C%20sign%20in%2C%20and%20tap%20the%20gold%20Download%20button%3A%0Ahttps%3A%2F%2Fdeviceknight.com%2Fapp.html">Email the link to myself</a>
+<button class="secondary" id="onPcBtn">I'm on my Windows PC</button>
+<p class="small">No Windows PC at home? The pilot scan is Windows-only for now, and we would rather say so plainly than leave you waiting. Email <a href="mailto:support@deviceknight.com">support@deviceknight.com</a> and tell us what you have — it helps us decide what to build next.</p></div>
+<div id="downloadBox">
 <a class="download big" id="download" href="/downloads/DeviceKnight.exe">Download DeviceKnight — scan my home</a>
 <div class="steps"><ol>
 <li><b>Download</b> — tap the gold button above.</li>
 <li><b>Open it</b> — open the downloaded file on a computer connected to your home network. <span class="note">If Windows shows a warning, click More info, then Run anyway. (That warning goes away once our download is signed.)</span></li>
 <li><b>Done</b> — your devices appear below by themselves, and the same click checks this computer for common security settings. DeviceKnight also puts “Scan My Home” and “DeviceKnight Dashboard” shortcuts (knight shield) on your desktop, so next time is one click.</li>
+</ol></div></div>
+<div id="scanProgressBox"><h2>Your scan</h2>
+<ol class="progress">
+<li id="stepRegistered" class="todo">Registered</li>
+<li id="stepDownloaded" class="todo">Downloaded</li>
+<li id="stepScanning" class="todo">Scanning</li>
+<li id="stepDone" class="todo">Done</li>
+</ol>
+<p class="small" id="scanElapsed"></p>
+<div id="scanLadder" style="display:none"><h3>Still waiting? Try these, in order</h3>
+<ol>
+<li>On the PC, open the downloaded DeviceKnight file — or double-click the “Scan My Home with DeviceKnight” shortcut on the Desktop if one is there.</li>
+<li>If Windows shows a warning, click <b>More info</b>, then <b>Run anyway</b>. That warning goes away once our download is signed.</li>
+<li>Make sure the PC is on your main home Wi-Fi — not the guest network, and not a VPN. The scan can only see the network the PC is actually on.</li>
+</ol>
+<div id="scanLadder6" style="display:none"><ol start="4">
+<li>If Windows Firewall asks, allow DeviceKnight on your private/home network so it can see your devices.</li>
+<li>Still nothing? <a id="redownloadLink" href="/downloads/DeviceKnight.exe">Download DeviceKnight again</a> and open the new file. Please do not rename it — the file name is what links the scan to your dashboard.</li>
+<li>Restart the PC once, then double-click the Desktop shortcut again.</li>
 </ol></div>
+<button class="secondary" id="ladderCheckBtn">I've run it — check again</button>
+<p class="small">Still stuck after that? <a href="/help.html">Help me now</a> has calm first steps and a real-person path.</p></div></div>
 <div id="setPwBox" style="display:none"><h2>Set a password so you can sign in anytime</h2><p>Your account was created before passwords. Choose one now and you can sign in with your email and password from any computer.</p>
 <label for="newPassword">Choose a password (at least 8 characters)</label><input id="newPassword" type="password" autocomplete="new-password" placeholder="Choose a password">
 <button id="setPwBtn">Save my password</button><p class="small" id="setPwMsg"></p></div>
@@ -45,17 +85,56 @@
 <p class="small">Support reference: <span id="code"></span></p><button class="secondary" id="exportBtn">Export my data</button><button class="secondary" id="logoutBtn">Sign out</button><button class="secondary" id="deleteBtn">Delete my account and inventory</button><p class="small" id="dashMsg"></p></details></section>
 </main><script>
 const $=id=>document.getElementById(id);
-const api=async(body)=>fetch('/.netlify/functions/api',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-deviceknight':'1'},body:JSON.stringify(body)});
+const api=async(body)=>{try{return await fetch('/.netlify/functions/api',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-deviceknight':'1'},body:JSON.stringify(body)});}catch(e){return{ok:false,status:0,json:async()=>({})};}};
 let downloadName='';let lastDevices=[];let selectedKey='';let lastScanAt='';let fwResults={};let guidanceQueued=new Set();let scrolledUpdates=false;
 let detailSig='';let confirmOpenKey='';let confirmFwValue=null;let pollSeq=0;let pollTimer=null;
+let downloadClickedAt=0;let noScanSince=0;let pollFailures=0;let hadSession=false;let sessionExpired=false;let pcOverride=false;let progressSig='';
+try{downloadClickedAt=Number(localStorage.getItem('dkDownloadAt'))||0;pcOverride=sessionStorage.getItem('dkOnPc')==='1';}catch(e){}
 let defenderScanQueued=false;let firewallFixQueue=[];let firewallFixLog=[];let scamAlerts=[];let pcCensus=[];let backupCheck=null;let tuneupCheck=null;let tuneupFixQueue=[];let tuneupFixLog=[];let tuneupConfirmKey='';let fwConfirmKey='';let lastPcReport=null;let plan='pilot';let attention={needingAttention:0,pcWorthALook:null,changes:0};
 const isFree=()=>plan==='free';
 const UPGRADE='Knight plan — coming at launch. Founding 50 included free during pilot.';
 function notePlan(d){if(d&&d.plan)plan=d.plan;if(d&&d.attention)attention=d.attention;if(d)defenderScanQueued=Boolean(d.defenderScanQueued);if(d&&Array.isArray(d.firewallFixQueue))firewallFixQueue=d.firewallFixQueue;if(d&&Array.isArray(d.firewallFixLog))firewallFixLog=d.firewallFixLog;if(d&&Array.isArray(d.scamAlerts))scamAlerts=d.scamAlerts;if(d&&Array.isArray(d.pcCensus))pcCensus=d.pcCensus;if(d)backupCheck=d.backupCheck||null;if(d)tuneupCheck=d.tuneupCheck||null;if(d&&Array.isArray(d.tuneupFixQueue))tuneupFixQueue=d.tuneupFixQueue;if(d&&Array.isArray(d.tuneupFixLog))tuneupFixLog=d.tuneupFixLog;}
-function show(d){$('register').style.display='none';$('dash').style.display='block';
+
+function isMobileDevice(ua,touchPoints,width){ua=String(ua||'');if(/Android|iPhone|iPad|iPod|Mobile/i.test(ua))return true;if(/Windows NT/i.test(ua))return false;if(/Macintosh/i.test(ua)&&touchPoints>1)return true;return touchPoints>0&&width>0&&width<=820;}
+function emailTypoHint(email){const m=String(email||'').trim().toLowerCase().match(/^([^@\s]+)@([^@\s]+)$/);if(!m)return'';const fixes={'gmial.com':'gmail.com','gamil.com':'gmail.com','gmail.co':'gmail.com','gmail.con':'gmail.com','googlemail.con':'googlemail.com','hotmial.com':'hotmail.com','hotmail.co':'hotmail.com','yahooo.com':'yahoo.com','yaho.com':'yahoo.com','icloud.co':'icloud.com','outlook.co':'outlook.com','aol.co':'aol.com','live.co':'live.com','msn.co':'msn.com','comcast.con':'comcast.net','att.con':'att.net','sbcglobal.con':'sbcglobal.net'};const fix=fixes[m[2]];return fix?m[1]+'@'+fix:'';}
+function elapsedText(ms){const sec=Math.max(0,Math.floor(ms/1000));if(sec<60)return sec+' second'+(sec===1?'':'s');const min=Math.floor(sec/60);if(min<60)return min+' minute'+(min===1?'':'s');const h=Math.floor(min/60);if(h>=24){const d=Math.floor(h/24);return d+' day'+(d===1?'':'s');}return h+' hour'+(h===1?'':'s')+(min%60?' '+(min%60)+' min':'');}
+function scanAgeText(iso,nowMs){const t=Date.parse(iso||'');if(!t)return'';const ms=(nowMs||Date.now())-t;if(ms<90000)return'just now';if(ms<86400000)return elapsedText(ms)+' ago';const d=Math.floor(ms/86400000);return d+' day'+(d===1?'':'s')+' ago';}
+function ladderLevel(waitMs,waiting){if(!waiting)return 0;if(waitMs>=360000)return 2;if(waitMs>=180000)return 1;return 0;}
+function isStaleScan(iso,nowMs){const t=Date.parse(iso||'');return Boolean(t)&&((nowMs||Date.now())-t)>8*86400000;}
+function onMobile(){return !pcOverride&&isMobileDevice(navigator.userAgent,navigator.maxTouchPoints||0,window.innerWidth||0);}
+function applyDeviceMode(){const mob=onMobile();$('handoffBox').style.display=mob?'block':'none';$('downloadBox').style.display=mob?'none':'block';
+ const addr=($('signinEmail').value||$('email').value||'').trim();
+ if(addr.includes('@'))$('emailSelfLink').href='mailto:'+encodeURIComponent(addr)+'?subject='+encodeURIComponent('DeviceKnight — open this on your Windows PC')+'&body='+encodeURIComponent('Open this link on your Windows PC at home, sign in, and tap the gold Download button:\nhttps://deviceknight.com/app.html');}
+function setStep(id,cls,text){const e=$(id);e.className=cls;e.textContent=text;}
+function renderScanProgress(){const scanTime=Date.parse(lastScanAt||'')||0;
+ const downloadWaiting=downloadClickedAt>0&&downloadClickedAt>scanTime;
+ const mobileWait=onMobile()&&scanTime===0&&noScanSince>0;
+ const waiting=downloadWaiting||mobileWait;
+ const done=scanTime>0&&!downloadWaiting;
+ const waitMs=waiting?Date.now()-(downloadWaiting?downloadClickedAt:noScanSince):0;
+ const level=ladderLevel(waitMs,waiting);
+ const sig=[done,waiting,level,downloadClickedAt,scanTime,waiting?Math.floor(waitMs/1000):0,onMobile()].join('|');
+ if(sig===progressSig)return;progressSig=sig;
+ setStep('stepRegistered','done','Registered ✓');
+ setStep('stepDownloaded',downloadClickedAt?'done':'todo',downloadClickedAt?'Downloaded ✓ — download clicked '+new Date(downloadClickedAt).toLocaleTimeString()+' (best effort: this browser saw the click, not the file itself)':onMobile()?'Downloaded — on your Windows PC, after you open the link there':'Downloaded — not yet: tap the gold button above');
+ setStep('stepScanning',done?'done':waiting?'current':'todo',done?'Scanning ✓':waiting?'Scanning — waiting for results from your PC…':'Scanning — starts when you open the downloaded file on the PC');
+ setStep('stepDone',done?'done':'todo',done?'Done ✓ — your results are below':'Done');
+ $('scanElapsed').textContent=waiting?'Waiting '+elapsedText(waitMs)+(downloadWaiting?' since the download click':' for the first scan to arrive from your PC')+'. A scan usually takes 1–3 minutes once the file is opened on the PC — this page checks by itself every few seconds.':done?'Last scan '+scanAgeText(lastScanAt)+'. DeviceKnight also scans automatically once a week while that PC is on.':'No scan yet. Once you open the download on your Windows PC at home, results usually appear here in 1–3 minutes.';
+ $('scanLadder').style.display=level>=1?'block':'none';
+ $('scanLadder6').style.display=level>=2?'block':'none';}
+let staleSig='';
+function renderStale(){const b=$('staleBanner');
+ const text=isStaleScan(lastScanAt)?'Your last scan was '+scanAgeText(lastScanAt)+', so the weekly automatic scan may not have run — that PC may have been off, or signed out of Windows. Open the “Scan My Home with DeviceKnight” shortcut on that PC to refresh this page. Until then, treat what is below as a picture from '+new Date(lastScanAt).toLocaleDateString()+', not today.':'';
+ if(text===staleSig)return;staleSig=text;b.textContent=text;b.style.display=text?'block':'none';}
+function notePollFailure(){pollFailures++;if(pollFailures>=2){const b=$('pollBanner');
+ b.textContent='We cannot reach DeviceKnight right now (tried '+pollFailures+' times), so what is below may be out of date. Check your internet connection — this page keeps trying by itself and will refresh when it can.';b.style.display='block';}}
+function togglePw(input,btn){const show=input.type==='password';input.type=show?'text':'password';btn.textContent=show?'Hide password':'Show password';btn.setAttribute('aria-pressed',String(show));input.focus();}
+function wireTypoHint(inputId,hintId){$(inputId).addEventListener('input',()=>{const fix=emailTypoHint($(inputId).value);
+ $(hintId).textContent=fix?'Did you mean '+fix+'? A small typo here can lock you out later — please check before continuing.':'';});}
+function show(d){hadSession=true;sessionExpired=false;$('sessionBanner').style.display='none';$('register').style.display='none';$('dash').style.display='block';applyDeviceMode();renderScanProgress();
  if(d&&d.home)$('title').textContent=d.home+' dashboard';
  if(d&&d.code)$('code').textContent=d.code;
- if(d&&d.downloadName){downloadName=d.downloadName;$('download').download=downloadName;}
+ if(d&&d.downloadName){downloadName=d.downloadName;$('download').download=downloadName;$('redownloadLink').download=downloadName;}
  if(d)$('setPwBox').style.display=d.hasPassword?'none':'block';
  if(d){notePlan(d);renderPc(d.sentinelLatest||null);renderChanges(d.changeEvents||[]);renderProof(d.proof||null);renderScam();renderCensus();}
  poll();if(!pollTimer)pollTimer=setInterval(poll,5000);}
@@ -67,8 +146,9 @@ async function reg(){if(authBusy)return;$('error').textContent='';
  let r=await api({action:'register',email:$('email').value.trim(),home:$('home').value.trim(),password:$('regPassword').value});
  let d=await r.json().catch(()=>({}));authBusy=false;$('regBtn').disabled=false;
  if(d.pilotFull){$('error').textContent='The Founding 50 pilot is full right now. Paid plans are not available until launch — email hello@deviceknight.com to join the waitlist.';return}
- if(!r.ok){$('error').textContent='Registration did not work. Please try again.';return}
- if(d.pendingVerification){$('error').textContent='Almost there — if this email is new, check your inbox and tap the DeviceKnight link to verify it. If you already have an account, sign in above with your email and password.';return}
+ if(!r.ok){$('error').textContent=r.status===0?'We could not reach DeviceKnight — check your internet connection and try again. Nothing was created yet.':'Registration did not work. Please try again.';return}
+ if(d.duplicateHint){$('error').textContent=d.message||'If you already have an account with this email, sign in above. Forgot your password? Email support@deviceknight.com — password-reset email is not switched on yet, so no email is on its way.';return}
+ if(d.pendingVerification){$('error').textContent='We cannot finish that here. If you already have an account with this email, sign in above with your email and password. If this email is new: verification email is not switched on yet during the pilot, so no email is on its way — email support@deviceknight.com from that address and we will help you get set up. We would rather tell you plainly than leave you watching an inbox.';return}
  show(d);}
 function friendlyName(x){let raw=String(x.friendly_name||x.name||x.hostname||'');
  if(/^54:E0:19/i.test(String(x.mac||'')))return 'Ring device';
@@ -95,7 +175,7 @@ function render(list){lastDevices=list;
  const counts={green:0,orange:0,red:0};
  list.forEach(x=>counts[x.status in counts?x.status:'green']++);
  const sum=$('summary');sum.replaceChildren();
- const tiles=isFree()?[['Devices',list.length,''],['Need attention',attention.needingAttention||0,'#fdba74']]
+ const tiles=isFree()?[['Devices',list.length,''],['Worth a look',attention.needingAttention||0,'#fdba74']]
   :[['Devices',list.length,''],['Good',counts.green,'#6ee7a8'],['Review',counts.orange,'#fdba74'],['At risk',counts.red,'#fca5a5']];
  tiles
  .forEach(([label,n,color])=>{let d=el('div','sum');let b=el('b','',String(n));if(color)b.style.color=color;d.append(b,document.createTextNode(label));sum.append(d);});
@@ -114,20 +194,27 @@ function render(list){lastDevices=list;
   wrap.append(row);});renderUpdates(list);}
 function renderUpdates(list){if(isFree()){const box=$('updatesBox');const n=attention.needingAttention||0;
  if(!list.length){box.style.display='none';return}box.style.display='block';
- $('updatesMsg').textContent=n?n+' device(s) need attention — Knight shows what and fixes it. '+UPGRADE:'Your scan is complete. Knight adds per-device status, fixes, PC check detail, alerts, and proof. '+UPGRADE;
+ $('updatesMsg').textContent=n?n+' device(s) need attention — Knight shows what and fixes it. A count by itself does not mean anything is wrong today; it usually means an update or a setting is worth a look. Plain steps you can take either way: let TVs, printers, and smart devices install the updates their own apps offer, keep your router updated, and if you ever see a device you do not recognize, change your Wi-Fi password. '+UPGRADE:'Your scan is complete. Knight adds per-device status, fixes, PC check detail, alerts, and proof. '+UPGRADE;
  $('updatesAllBtn').style.display='none';return}
  const need=list.filter(x=>x.status==='orange'||x.status==='red');const box=$('updatesBox');if(!need.length){if(location.hash==='#updates'&&list.length){box.style.display='block';$('updatesMsg').textContent='All clear — no devices need attention right now.';$('updatesAllBtn').style.display='none';}else box.style.display='none';return}box.style.display='block';$('updatesMsg').textContent=need.length+' device(s) need attention. One tap requests update guidance for all of them.';const btn=$('updatesAllBtn');btn.style.display='block';const pending=need.filter(x=>!guidanceQueued.has(deviceKey(x)));btn.disabled=!pending.length;btn.textContent=pending.length?'Request update guidance for all ('+pending.length+')':'Guidance queued for all ✓';if(location.hash==='#updates'&&!scrolledUpdates){scrolledUpdates=true;box.scrollIntoView({behavior:'smooth',block:'start'});}}
 async function guidanceAll(){const need=lastDevices.filter(x=>(x.status==='orange'||x.status==='red')&&!guidanceQueued.has(deviceKey(x)));const btn=$('updatesAllBtn');btn.disabled=true;btn.textContent='Requesting guidance…';let ok=0;for(const x of need){const name=friendlyName(x);let r=await api({action:'update-request',device:name,mac:x.mac||''});if(r.ok){guidanceQueued.add(deviceKey(x));ok++;}}$('updatesMsg').textContent=ok?'Update guidance queued for '+ok+' device(s). We will send plain-English steps for each maker\'s own app or settings. Nothing was updated automatically.':'That did not go through. Please try again.';renderUpdates(lastDevices);}
-async function poll(){const seq=++pollSeq;let r=await fetch('/.netlify/functions/api',{credentials:'same-origin'});if(seq!==pollSeq)return;
- if(r.status===401){$('dash').style.display='none';$('register').style.display='block';return}
- if(!r.ok)return;let d=await r.json();if(seq!==pollSeq)return;$('register').style.display='none';$('dash').style.display='block';
+async function poll(){if(sessionExpired)return;const seq=++pollSeq;let r;
+ try{r=await fetch('/.netlify/functions/api',{credentials:'same-origin'});}catch(e){if(seq===pollSeq)notePollFailure();return}
+ if(seq!==pollSeq)return;
+ if(r.status===401){if(hadSession){sessionExpired=true;$('dash').style.display='none';$('register').style.display='block';
+  const b=$('sessionBanner');b.textContent='Your sign-in expired, so this page stopped updating. Sign in again below — your dashboard, devices, and history are still there, and nothing you typed on this page was cleared.';b.style.display='block';}return}
+ if(!r.ok){notePollFailure();return}
+ let d=await r.json().catch(()=>null);if(seq!==pollSeq)return;
+ if(!d){notePollFailure();return}
+ pollFailures=0;$('pollBanner').style.display='none';hadSession=true;
+ $('register').style.display='none';$('dash').style.display='block';applyDeviceMode();
  if(d.home)$('title').textContent=d.home+' dashboard';
  if(d.code)$('code').textContent=d.code;
- if(d.downloadName){downloadName=d.downloadName;$('download').download=downloadName;}
+ if(d.downloadName){downloadName=d.downloadName;$('download').download=downloadName;$('redownloadLink').download=downloadName;}
  $('setPwBox').style.display=d.hasPassword?'none':'block';
  let list=d.devices||[];
- $('status').textContent=list.length?list.length+' device(s) found. Last scan: '+(d.updated?new Date(d.updated).toLocaleString():''):'Waiting for your first scan…';
- lastScanAt=d.updated||'';notePlan(d);render(list);renderPc(d.sentinelLatest||null);renderChanges(d.changeEvents||[]);renderProof(d.proof||null);renderScam();renderCensus();refreshDetail();}
+ $('status').textContent=list.length?list.length+' device(s) found. Last scan: '+(d.updated?new Date(d.updated).toLocaleString()+' ('+scanAgeText(d.updated)+')':''):(onMobile()?'Waiting for your first scan — it runs on your Windows PC at home.':'Waiting for your first scan…');
+ lastScanAt=d.updated||'';if(lastScanAt)noScanSince=0;else if(!noScanSince)noScanSince=Date.now();notePlan(d);render(list);renderPc(d.sentinelLatest||null);renderChanges(d.changeEvents||[]);renderProof(d.proof||null);renderScam();renderCensus();refreshDetail();renderStale();renderScanProgress();}
 
 const PC_CHECKS={
 'DK-DEF-AV':['Antivirus protection','fix','Open Windows Security → Virus & threat protection and turn protection on — or confirm your other antivirus (Norton, McAfee, etc.) is on, since Defender steps aside when one is installed.','Antivirus is on.'],
@@ -187,10 +274,11 @@ function renderPc(report){
    ?'PC scanning detail is part of Knight. Your free scan still lists every device it finds. '+UPGRADE
    :attention.pcWorthALook+' thing(s) worth a look on this computer'+(attention.deepFlagged?' (including '+attention.deepFlagged+' deep-check flag(s))':'')+' — Knight shows what and how to fix it. '+UPGRADE)];
   if(attention.firewallFlagged)parts.push(el('p','small',attention.firewallFlagged+' firewall thing(s) worth a look on this computer — Knight shows what they are and can queue fixes you approve. '+UPGRADE));
-  if(attention.scamAlerts)parts.push(el('p','small',attention.scamAlerts+' scam-guard alert(s) on this computer — a remote-access tool changed since your last scan. Knight shows which one and what to do. '+UPGRADE));
+  if(attention.scamAlerts)parts.push(el('p','small',attention.scamAlerts+' note(s) about remote-access software on this computer: a tool like AnyDesk or TeamViewer appeared or started running since an earlier scan. That is normal if you installed it yourself. If a caller or pop-up asked you to install it, hang up, pause sensitive accounts on that PC, and get help before using it again. Knight shows which tool and when. '+UPGRADE));
   if(attention.backupFlagged)parts.push(el('p','small','Your backup could not be verified recently — Knight shows what we checked and when it last verified. '+UPGRADE));
   if(attention.tuneupFlagged)parts.push(el('p','small',attention.tuneupFlagged+' tune-up item(s) on this computer — Knight shows the report and fixes you can approve. '+UPGRADE));
-  if(attention.censusFlagged)parts.push(el('p','small',attention.censusFlagged+' computer(s) in your home should not be used for banking yet — Knight shows the plain verdicts. '+UPGRADE));
+  if(attention.censusFlagged)parts.push(el('p','small',attention.censusFlagged+' computer(s) in your home have a plain verdict worth reading, with the reasons behind it. Knight shows each verdict in full. '+UPGRADE));
+  parts.push(el('p','small','Plain safety steps that never sit behind a plan: keep Windows Update and your antivirus turned on, restart when Windows asks, keep a backup of the photos and files you care about, and never let a caller or pop-up talk you into installing remote-access software.'));
   parts.push(helpLink('pc'));wrap.replaceChildren(...parts);return}
  lastPcReport=report;
  if(!report){lastPcSig='';wrap.replaceChildren(el('p','small','No PC check yet. Click “Scan My Home with DeviceKnight” on your desktop — the PC check runs automatically with the home scan.'));renderFirewall(null,wrap);return}
@@ -377,7 +465,7 @@ function renderScam(){const box=$('scamBox');const list=$('scamList');if(!box||!
  box.style.display='block';list.replaceChildren();
  scamAlerts.forEach(a=>{
   const what=a.kind==='now-running'?'started running since your last scan':a.kind==='new-running'?'appeared and is running since your last scan':'was installed since your last scan';
-  list.append(el('p','',a.name+' '+what+'. Remote-access tools are how tech-support scammers get in. If you did not install or start it yourself — especially after a pop-up or phone call — do not use this PC for banking, and get help now. We watch for the tools scammers leave behind; no tool can make a PC scam-proof.'));
+  list.append(el('p','',a.name+' '+what+'. Remote-access tools are how tech-support scammers get in. If you did not install or start it yourself — especially after a pop-up or phone call — hang up on anyone who asked you to install it, pause sensitive accounts on this PC, and get help now. We watch for the tools scammers leave behind; no tool can make a PC scam-proof.'));
   const row=el('div');const help=document.createElement('a');help.className='helpLink';help.href='/help.html?topic=scam';help.textContent='Is this real? Get help now →';row.append(help);
   const btn=el('button','upd','I installed this myself');
   btn.addEventListener('click',async()=>{btn.disabled=true;
@@ -484,7 +572,7 @@ function renderChanges(events){
  if(isFree()){const freeKey='free:'+attention.changes;if(freeKey===lastChangesKey)return;lastChangesKey=freeKey;
   if(!attention.changes){box.style.display='none';return}
   box.style.display='block';box.style.borderColor='#2a3a5c';list.replaceChildren(
-  el('p','small',attention.changes+' change(s) spotted since your earlier scans — new-device alerts and history are part of Knight. '+UPGRADE));return}
+  el('p','small',attention.changes+' change(s) spotted since your earlier scans — new-device alerts and history are part of Knight. Most changes are ordinary (a phone rejoined, a TV updated). If a device you do not recognize ever appears, changing your Wi-Fi password is the plain first step. '+UPGRADE));return}
  const key=JSON.stringify(events.map(e=>[e.id,e.acknowledged]));
  if(key===lastChangesKey)return;lastChangesKey=key;
  const fresh=events.filter(e=>e.type==='new-device'&&!e.acknowledged);
@@ -519,7 +607,7 @@ function renderProof(proof){
  const box=$('proofBox');const list=$('proofList');if(!box||!list)return;
  const proofSig=JSON.stringify([plan,attention,proof]);if(proofSig===lastProofSig)return;lastProofSig=proofSig;
  if(isFree()){box.style.display='block';list.replaceChildren(
-  el('p','small','Your monthly proof report — scans, changes, and risks over time — is part of Knight. '+UPGRADE));return}
+  el('p','small','Your monthly proof report — scans, changes, and risks over time — is part of Knight. Your device list above is yours either way. '+UPGRADE));return}
  if(!proof||!proof.scans){box.style.display='none';return}
  box.style.display='block';list.replaceChildren();
  const rows=[['Scans run',proof.scans],['Devices on your network now',proof.devicesNow],
@@ -571,7 +659,7 @@ function renderDetail(x){detailSig=deviceSig(x);
    kv('IP address',x.ip||x.address),kv('MAC address',x.mac),
    kv('Last seen',x.last_seen?new Date(x.last_seen).toLocaleString():(lastScanAt?new Date(lastScanAt).toLocaleString()+' (last scan)':'')));
   const fw=el('div','fwbox');fw.append(el('h3','','Status & firmware — Knight'),
-   el('p','','Knight shows whether this device is protected and up to date, what needs fixing, and plain-English update guidance. '+UPGRADE));
+   el('p','','Knight shows whether this device is protected and up to date, what needs fixing, and plain-English update guidance. Either way, the plain step is the same: open the maker’s own app or settings for this device and accept any update it offers, then scan again. '+UPGRADE));
   box.append(fw,helpLink(helpTopicForDevice(x)));return;
  }
  const st=x.status==='red'?['red','At risk']:x.status==='orange'?['orange','Review']:['green','Good'];
@@ -657,15 +745,12 @@ async function reqUpdate(btn,name,key,mac){btn.disabled=true;btn.textContent='Re
  let r=await api({action:'update-request',device:name,mac:mac||''});
  btn.textContent=r.ok?'Guidance queued ✓':'Try again';if(!r.ok)btn.disabled=false;if(r.ok)guidanceQueued.add(key||name);
  if(r.ok)$('dashMsg').textContent='Update guidance requested for '+name+'. We will review it and send plain-English steps for the maker\'s own app or settings. Nothing is changed automatically.';}
-async function loginReq(){if(authBusy)return;$('loginMsg').textContent='';
- if(!$('signinEmail').value.includes('@')){$('loginMsg').textContent='Please enter your email above first.';return}
- authBusy=true;$('loginBtn').disabled=true;
- let r=await api({action:'login-request',email:$('signinEmail').value.trim()});authBusy=false;$('loginBtn').disabled=false;
- $('loginMsg').textContent=r.ok?'If that email is registered, a sign-in link is on its way. It works once and expires in 30 minutes.':'Something went wrong. Please try again.';}
+async function loginReq(){if(authBusy)return;const addr=$('signinEmail').value.trim();
+ $('loginMsg').textContent='Password-recovery email is not switched on yet during the pilot, so no email is on its way — we would rather tell you plainly than leave you waiting. Email support@deviceknight.com '+(addr.includes('@')?'from '+addr:'from the address you registered with')+' and we will help you get back in. If you remember your password, sign in above.';}
 async function loginVerify(token){let r=await api({action:'login-verify',token});
  history.replaceState({},'',location.pathname);
  let d=await r.json().catch(()=>({}));
- if(!r.ok){$('loginMsg').textContent='That sign-in link expired or was already used. Request a new one below.';return}show(d);}
+ if(!r.ok){$('loginMsg').textContent='That sign-in link expired or was already used. Sign in with your email and password above — or, if you are locked out, email support@deviceknight.com and we will help you get back in.';return}show(d);}
 async function legacyClaim(code){let r=await api({action:'legacy-claim',code});
  localStorage.removeItem('dkcode');localStorage.removeItem('dkhome');
  if(!r.ok)return false;show(await r.json());return true;}
@@ -674,16 +759,31 @@ async function signIn(){if(authBusy)return;$('signinError').textContent='';
  authBusy=true;$('signinBtn').disabled=true;
  let r=await api({action:'login',email:$('signinEmail').value.trim(),password:$('signinPassword').value});
  let d=await r.json().catch(()=>({}));authBusy=false;$('signinBtn').disabled=false;
- if(!r.ok){$('signinError').textContent=r.status===403?'Please verify your email first — tap the link we emailed you.':'That email or password did not match. Please try again, or use the sign-in link below.';return}
+ if(!r.ok){$('signinError').textContent=r.status===0?'We could not reach DeviceKnight — check your internet connection and try again. Your password was not checked yet.':r.status===403?'This account still needs its email verified, and verification email is not switched on yet during the pilot — no email is on its way. Email support@deviceknight.com from that address and we will help you get in.':'That email or password did not match. Please try again, or tap “Forgot your password?” below for the honest recovery path.';return}
  show(d);}
 async function setPassword(){$('setPwMsg').textContent='';
  if($('newPassword').value.length<8){$('setPwMsg').textContent='Please choose a password of at least 8 characters.';return}
  let r=await api({action:'set-password',password:$('newPassword').value});
- if(!r.ok){$('setPwMsg').textContent='That did not work. Please try again.';return}
+ if(!r.ok){$('setPwMsg').textContent=r.status===0?'We could not reach DeviceKnight — check your internet connection and try again.':'That did not work. Please try again.';return}
  $('newPassword').value='';$('setPwBox').style.display='none';
  $('status').textContent='Password saved. You can now sign in anytime with your email and password.';}
+$('copyLinkBtn').addEventListener('click',async()=>{const link='https://deviceknight.com/app.html';let ok=false;
+ try{await navigator.clipboard.writeText(link);ok=true;}catch(e){const t=document.createElement('textarea');t.value=link;document.body.append(t);t.select();try{ok=document.execCommand('copy');}catch(_){}t.remove();}
+ $('copyLinkMsg').textContent=ok?'Copied. Paste it into a note or message you can open on your PC — or use “Email the link to myself” below.':'Copy did not work on this device. The link is: '+link+' — or use “Email the link to myself” below.';});
+$('onPcBtn').addEventListener('click',()=>{pcOverride=true;try{sessionStorage.setItem('dkOnPc','1');}catch(e){}progressSig='';applyDeviceMode();renderScanProgress();$('download').focus();});
+$('ladderCheckBtn').addEventListener('click',poll);
+$('showSigninPw').addEventListener('click',()=>togglePw($('signinPassword'),$('showSigninPw')));
+$('showRegPw').addEventListener('click',()=>togglePw($('regPassword'),$('showRegPw')));
+wireTypoHint('signinEmail','signinEmailHint');wireTypoHint('email','regEmailHint');
+const markDownload=()=>{downloadClickedAt=Date.now();try{localStorage.setItem('dkDownloadAt',String(downloadClickedAt));}catch(e){}progressSig='';renderScanProgress();};
+$('download').addEventListener('click',markDownload);
+$('redownloadLink').addEventListener('click',markDownload);
+setInterval(()=>{if($('dash').style.display==='block'){renderScanProgress();renderStale();}},1000);
 $('signinBtn').addEventListener('click',signIn);
 $('signinPassword').addEventListener('keydown',e=>{if(e.key==='Enter')signIn();});
+$('signinEmail').addEventListener('keydown',e=>{if(e.key==='Enter')signIn();});
+['email','home','regPassword'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter')reg();}));
+$('newPassword').addEventListener('keydown',e=>{if(e.key==='Enter')setPassword();});
 $('toggleReg').addEventListener('click',()=>{const f=$('regForm');f.style.display=f.style.display==='none'?'block':'none';});
 $('setPwBtn').addEventListener('click',setPassword);
 $('regBtn').addEventListener('click',reg);
