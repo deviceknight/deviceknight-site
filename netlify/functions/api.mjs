@@ -321,7 +321,7 @@ async function rateLimit(store, key, max, windowMs = 3600000, settleMs = 25) {
 }
 
 
-// Pilot gate (Rory, Dec 24): DeviceKnight is pilot-only — free scan and
+// Pilot gate (owner direction, Dec 24): DeviceKnight is pilot-only — free scan and
 // Founding 50 until launch. Registration must enforce that, not just the
 // banner. Cap defaults to 50 homes (FOUNDING_CAP overrides for tests /
 // operator control). Best-effort on the transaction-less store, same
@@ -447,8 +447,15 @@ export function createHandler(store, env = process.env) {
         // link (which is also the forgot-password path).
         const existing = await findHomesByEmail(store, email);
         if (existing.length) {
-          if (requireVerification) await requestLogin(store, email, env);
-          return json({ ok: true, pendingVerification: true }, 201);
+          if (requireVerification) {
+            await requestLogin(store, email, env);
+            return json({ ok: true, pendingVerification: true }, 201);
+          }
+          // SMTP off (pilot): no email can be sent, so never claim one
+          // is coming. Generic wording confirms nothing about whether
+          // the email is registered; recovery is via support.
+          return json({ ok: true, pendingVerification: false, duplicateHint: true,
+            message: "If this email already has a DeviceKnight account, sign in with your password. Forgot it? During the pilot we cannot send reset emails — email support@deviceknight.com from this address and we will help you recover it, usually within one business day." }, 201);
         }
         // Pilot default: Founding cap applies. Once DEFAULT_PLAN=free
         // (launch), registration is open and accounts start free.
@@ -511,9 +518,15 @@ export function createHandler(store, env = process.env) {
       if (action === "login-request") {
         await rateLimit(store, `login-request:${ip}`, 10);
         const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-        if (!validEmail(email)) return json({ ok: true });
+        if (!validEmail(email)) return json({ ok: true, emailSent: false });
+        if (!smtpConfigured(env)) {
+          // Pilot honesty: no sign-in/reset email can be sent yet.
+          // Generic response (no enumeration) with the real recovery path.
+          return json({ ok: true, emailSent: false,
+            message: "During the pilot DeviceKnight cannot send sign-in or password-reset emails, so no email is on its way. Sign in with your password, or email support@deviceknight.com from your registered address for account recovery, usually within one business day." });
+        }
         await requestLogin(store, email, env);
-        return json({ ok: true });
+        return json({ ok: true, emailSent: true });
       }
 
       if (action === "login-verify") {
@@ -920,7 +933,7 @@ export function createHandler(store, env = process.env) {
       }
       if (action === "manual-confirm" || action === "manual-confirm-undo") {
         if (action === "manual-confirm" && !hasPaidFeatures(rec)) return planRequired();
-        // Owner checked the device themselves (Rory Dec 30). Stored
+        // Owner checked the device themselves (owner direction, Dec 30). Stored
         // keyed by device identity, separate from inventory, so it
         // survives rescans; expiry/invalidation in confirmations.mjs.
         await rateLimit(store, `manual-confirm:${sessionCode}`, 60);
