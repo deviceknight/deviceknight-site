@@ -55,11 +55,13 @@ function show(d){$('register').style.display='none';$('dash').style.display='blo
  if(d)$('setPwBox').style.display=d.hasPassword?'none':'block';
  if(d){notePlan(d);renderPc(d.sentinelLatest||null);renderChanges(d.changeEvents||[]);renderProof(d.proof||null);}
  poll();if(!pollTimer)pollTimer=setInterval(poll,5000);}
-async function reg(){$('error').textContent='';
+let authBusy=false;
+async function reg(){if(authBusy)return;$('error').textContent='';
  if(!$('email').value.includes('@')||!$('home').value.trim()){$('error').textContent='Please enter your email and a name for your home.';return}
  if($('regPassword').value.length<8){$('error').textContent='Please choose a password of at least 8 characters.';return}
+ authBusy=true;$('regBtn').disabled=true;
  let r=await api({action:'register',email:$('email').value.trim(),home:$('home').value.trim(),password:$('regPassword').value});
- let d=await r.json().catch(()=>({}));
+ let d=await r.json().catch(()=>({}));authBusy=false;$('regBtn').disabled=false;
  if(d.pilotFull){$('error').textContent='The Founding 50 pilot is full right now. Paid plans are not available until launch — email hello@deviceknight.com to join the waitlist.';return}
  if(!r.ok){$('error').textContent='Registration did not work. Please try again.';return}
  if(d.pendingVerification){$('error').textContent='Almost there — if this email is new, check your inbox and tap the DeviceKnight link to verify it. If you already have an account, sign in above with your email and password.';return}
@@ -82,7 +84,10 @@ function deviceSubtitle(x){let maker=x.manufacturer||x.vendor||'';
  return [maker,x.model,x.ip||x.address,x.mac].filter(Boolean).join(' · ');}
 function confirmedLine(x){return x.manualConfirmation?'Confirmed by you '+new Date(x.manualConfirmation.at).toLocaleDateString():'';}
 function el(tag,cls,text){let e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
+let lastListSig='';
 function render(list){lastDevices=list;
+ const listSig=JSON.stringify([plan,attention,location.hash,[...guidanceQueued].sort(),list]);
+ if(listSig===lastListSig)return;lastListSig=listSig;
  const counts={green:0,orange:0,red:0};
  list.forEach(x=>counts[x.status in counts?x.status:'green']++);
  const sum=$('summary');sum.replaceChildren();
@@ -98,8 +103,8 @@ function render(list){lastDevices=list;
   const main=el('div');main.append(el('b','',name),document.createElement('br'),
     el('span','small',deviceSubtitle(x)+(confirmedLine(x)?' · '+confirmedLine(x):'')));
   row.append(main,el('span','pill '+st[0],st[1]),el('span','chev','›'));
-  if(!isFree()&&st[0]!=='green'){const queued=guidanceQueued.has(name);const btn=el('button','upd',queued?'Guidance queued ✓':'Update guidance');btn.disabled=queued;
-    btn.addEventListener('click',ev=>{ev.stopPropagation();reqUpdate(btn,name);});row.append(btn);}
+  if(!isFree()&&st[0]!=='green'){const queued=guidanceQueued.has(deviceKey(x));const btn=el('button','upd',queued?'Guidance queued ✓':'Update guidance');btn.disabled=queued;
+    btn.addEventListener('click',ev=>{ev.stopPropagation();reqUpdate(btn,name,deviceKey(x),x.mac||'');});row.append(btn);}
   row.title=isFree()?'Tap to see this device':'Tap to see this device and check its firmware';
   row.addEventListener('click',()=>openDevice(x));
   wrap.append(row);});renderUpdates(list);}
@@ -107,8 +112,8 @@ function renderUpdates(list){if(isFree()){const box=$('updatesBox');const n=atte
  if(!list.length){box.style.display='none';return}box.style.display='block';
  $('updatesMsg').textContent=n?n+' device(s) need attention — Knight shows what and fixes it. '+UPGRADE:'Your scan is complete. Knight adds per-device status, fixes, PC check detail, alerts, and proof. '+UPGRADE;
  $('updatesAllBtn').style.display='none';return}
- const need=list.filter(x=>x.status==='orange'||x.status==='red');const box=$('updatesBox');if(!need.length){if(location.hash==='#updates'&&list.length){box.style.display='block';$('updatesMsg').textContent='All clear — no devices need attention right now.';$('updatesAllBtn').style.display='none';}else box.style.display='none';return}box.style.display='block';$('updatesMsg').textContent=need.length+' device(s) need attention. One tap requests update guidance for all of them.';const btn=$('updatesAllBtn');btn.style.display='block';const pending=need.filter(x=>!guidanceQueued.has(friendlyName(x)));btn.disabled=!pending.length;btn.textContent=pending.length?'Request update guidance for all ('+pending.length+')':'Guidance queued for all ✓';if(location.hash==='#updates'&&!scrolledUpdates){scrolledUpdates=true;box.scrollIntoView({behavior:'smooth',block:'start'});}}
-async function guidanceAll(){const need=lastDevices.filter(x=>(x.status==='orange'||x.status==='red')&&!guidanceQueued.has(friendlyName(x)));const btn=$('updatesAllBtn');btn.disabled=true;btn.textContent='Requesting guidance…';let ok=0;for(const x of need){const name=friendlyName(x);let r=await api({action:'update-request',device:name});if(r.ok){guidanceQueued.add(name);ok++;}}$('updatesMsg').textContent=ok?'Update guidance queued for '+ok+' device(s). We will send plain-English steps for each maker\'s own app or settings. Nothing was updated automatically.':'That did not go through. Please try again.';renderUpdates(lastDevices);}
+ const need=list.filter(x=>x.status==='orange'||x.status==='red');const box=$('updatesBox');if(!need.length){if(location.hash==='#updates'&&list.length){box.style.display='block';$('updatesMsg').textContent='All clear — no devices need attention right now.';$('updatesAllBtn').style.display='none';}else box.style.display='none';return}box.style.display='block';$('updatesMsg').textContent=need.length+' device(s) need attention. One tap requests update guidance for all of them.';const btn=$('updatesAllBtn');btn.style.display='block';const pending=need.filter(x=>!guidanceQueued.has(deviceKey(x)));btn.disabled=!pending.length;btn.textContent=pending.length?'Request update guidance for all ('+pending.length+')':'Guidance queued for all ✓';if(location.hash==='#updates'&&!scrolledUpdates){scrolledUpdates=true;box.scrollIntoView({behavior:'smooth',block:'start'});}}
+async function guidanceAll(){const need=lastDevices.filter(x=>(x.status==='orange'||x.status==='red')&&!guidanceQueued.has(deviceKey(x)));const btn=$('updatesAllBtn');btn.disabled=true;btn.textContent='Requesting guidance…';let ok=0;for(const x of need){const name=friendlyName(x);let r=await api({action:'update-request',device:name,mac:x.mac||''});if(r.ok){guidanceQueued.add(deviceKey(x));ok++;}}$('updatesMsg').textContent=ok?'Update guidance queued for '+ok+' device(s). We will send plain-English steps for each maker\'s own app or settings. Nothing was updated automatically.':'That did not go through. Please try again.';renderUpdates(lastDevices);}
 async function poll(){const seq=++pollSeq;let r=await fetch('/.netlify/functions/api',{credentials:'same-origin'});if(seq!==pollSeq)return;
  if(r.status===401){$('dash').style.display='none';$('register').style.display='block';return}
  if(!r.ok)return;let d=await r.json();if(seq!==pollSeq)return;$('register').style.display='none';$('dash').style.display='block';
@@ -161,7 +166,7 @@ const PC_CHECKS={
 'DK-MALWARE':['Malware file scan','look','','Not checked by DeviceKnight itself — queue a Defender quick scan below; Defender does the malware scanning.']};
 const PC_METRIC_TEXT={'DK-PERSIST-TASKS':['scheduledTaskCount','',' non-Windows scheduled task(s).'],'DK-PERSIST-SERVICES':['serviceCount','',' auto-start non-Windows service(s).'],'DK-PERSIST-WMI':['wmiConsumerCount','',' WMI consumer(s).'],'DK-SUSPICIOUS-PROC':['suspiciousProcessCount','',' flagged program(s).'],'DK-DEF-FULLSCAN':['defenderFullScanAgeDays','Last full scan was ',' day(s) ago.'],'DK-HOSTS':['hostsFlaggedCount','',' flagged redirect(s).'],'DK-DEF-SIG':['defenderSignatureAgeDays','Antivirus definitions are ',' day(s) old.'],'DK-DEF-QUICKSCAN':['defenderQuickScanAgeDays','Last quick scan was ',' day(s) ago.'],'DK-DEF-HISTORY':['defenderDetectionCount','',' past detection(s) reported.'],'DK-WIN-UPDATE':['windowsUpdateAgeDays','Last Windows update installed ',' day(s) ago.'],'DK-STARTUP':['startupCount','',' program(s) start with Windows.'],'DK-REMOTE-TOOLS':['remoteAccessToolCount','',' remote-access tool(s) found.'],'DK-EXT-CHROME':['chromeRiskyExtensionCount','',' broad-permission extension(s) of '],'DK-EXT-EDGE':['edgeRiskyExtensionCount','',' broad-permission extension(s) of '],'DK-FW-RULES':['fwFlaggedRuleCount','',' flagged firewall rule(s).']};
 let lastPcSig='';
-function pcSig(report){return report?JSON.stringify([report.scanId,report.pcConfirmation||null,report.checks||{},report.metrics||{},firewallFixQueue,firewallFixLog]):'';}
+function pcSig(report){return report?JSON.stringify([report.scanId,report.pcConfirmation||null,report.checks||{},report.metrics||{},report.deep||null,defenderScanQueued,firewallFixQueue,firewallFixLog]):'';}
 function pcMetricLine(code,report){const m=PC_METRIC_TEXT[code];if(!m||!report.metrics)return'';const v=report.metrics[m[0]];if(v===null||v===undefined)return'';
  let line=m[1]+v+m[2];
  if(code==='DK-EXT-CHROME'&&report.metrics.chromeExtensionCount!==null)line+=report.metrics.chromeExtensionCount+' total.';
@@ -169,7 +174,7 @@ function pcMetricLine(code,report){const m=PC_METRIC_TEXT[code];if(!m||!report.m
  return line;}
 function renderPc(report){
  const wrap=$('pcLatest');if(!wrap)return;
- if(isFree()){lastPcSig='free';const parts=[el('p','small',
+ if(isFree()){const freeSig='free'+JSON.stringify(attention);if(freeSig===lastPcSig)return;lastPcSig=freeSig;const parts=[el('p','small',
   attention.pcWorthALook===null||attention.pcWorthALook===undefined
    ?'PC scanning detail is part of Knight. Your free scan still lists every device it finds. '+UPGRADE
    :attention.pcWorthALook+' thing(s) worth a look on this computer'+(attention.deepFlagged?' (including '+attention.deepFlagged+' deep-check flag(s))':'')+' — Knight shows what and how to fix it. '+UPGRADE)];
@@ -355,7 +360,8 @@ function dayName(iso){try{return new Date(iso).toLocaleDateString(undefined,{wee
 let lastChangesKey='';
 function renderChanges(events){
  const box=$('changesBox');const list=$('changesList');if(!box||!list)return;
- if(isFree()){if(!attention.changes){box.style.display='none';return}
+ if(isFree()){const freeKey='free:'+attention.changes;if(freeKey===lastChangesKey)return;lastChangesKey=freeKey;
+  if(!attention.changes){box.style.display='none';return}
   box.style.display='block';box.style.borderColor='#2a3a5c';list.replaceChildren(
   el('p','small',attention.changes+' change(s) spotted since your earlier scans — new-device alerts and history are part of Knight. '+UPGRADE));return}
  const key=JSON.stringify(events.map(e=>[e.id,e.acknowledged]));
@@ -387,8 +393,10 @@ function renderChanges(events){
     else{btn.disabled=false;btn.textContent='Try again';}});
    row.append(btn);}
   list.append(row);});}
+let lastProofSig='';
 function renderProof(proof){
  const box=$('proofBox');const list=$('proofList');if(!box||!list)return;
+ const proofSig=JSON.stringify([plan,attention,proof]);if(proofSig===lastProofSig)return;lastProofSig=proofSig;
  if(isFree()){box.style.display='block';list.replaceChildren(
   el('p','small','Your monthly proof report — scans, changes, and risks over time — is part of Knight. '+UPGRADE));return}
  if(!proof||!proof.scans){box.style.display='none';return}
@@ -415,14 +423,15 @@ const PROBE_LABELS={'ssdp':'device description','mdns':'network advertisement','
 function firmwareFoundBy(x){const src=x.firmware_source||x.firmwareSource;
  if(!(x.firmware||x.firmwareVersion))return'Not reported by this device';
  return PROBE_LABELS[src]||'scan';}
-function deviceSig(x){return JSON.stringify([x.status,x.findings||[],x.manualConfirmation||null,x.manualConfirmationExpired||null,x.firmware||x.firmwareVersion||'',x.model||'',x.manufacturer||x.vendor||'']);}
+function deviceSig(x){return JSON.stringify([x.status,x.findings||[],x.manualConfirmation||null,x.manualConfirmationExpired||null,x.firmware||x.firmwareVersion||'',x.model||'',x.manufacturer||x.vendor||'',x.name||'',x.friendly_name||'',x.ip||x.address||'',x.serial||x.serialNumber||'',x.operatingSystem||'',x.type||x.device_type||'',x.last_seen||'']);}
 function shouldRerenderDetail(prevSig,nextSig,confirmOpen){return !confirmOpen&&prevSig!==nextSig;}
 function openDevice(x){const k=deviceKey(x);if(k!==selectedKey){confirmOpenKey='';confirmFwValue=null;}selectedKey=k;renderDetail(x);
  $('deviceDetail').scrollIntoView({behavior:'smooth',block:'start'});}
 function closeDevice(){selectedKey='';detailSig='';confirmOpenKey='';confirmFwValue=null;$('deviceDetail').style.display='none';$('deviceDetail').replaceChildren();}
 function refreshDetail(){if(!selectedKey)return;
  const x=lastDevices.find(d=>deviceKey(d)===selectedKey);
- if(x&&shouldRerenderDetail(detailSig,deviceSig(x),confirmOpenKey===selectedKey))renderDetail(x);}
+ if(!x){if(confirmOpenKey!==selectedKey)closeDevice();return}
+ if(shouldRerenderDetail(detailSig,deviceSig(x),confirmOpenKey===selectedKey))renderDetail(x);}
 function helpTopicForDevice(x){const t=((x.type||'')+' '+(x.friendly_name||x.name||'')).toLowerCase();
  if(/computer|windows|mac|linux|laptop|desktop/.test(t)||x.operatingSystem)return 'pc';
  if(!x.type||/unknown/.test(t))return 'unknown';return 'update';}
@@ -466,7 +475,8 @@ function renderDetail(x){detailSig=deviceSig(x);
  const reported=x.firmware||x.firmwareVersion;
  const isPc=/computer|windows|mac|linux/i.test((x.type||'')+' '+(x.friendly_name||x.name||''))||!!x.operatingSystem;
  fw.append(el('p','',isPc?('This is a computer'+(x.operatingSystem?' running '+x.operatingSystem:'')+'. Computers update through their operating system — Windows Update on Windows — not device firmware. The PC check below tracks Windows Update for this computer.'):reported?'Firmware reported: '+reported+' (found by '+firmwareFoundBy(x)+')':'This device didn’t report its firmware, even when asked directly in the scan.'));
- const result=fwResults[selectedKey];
+ const fwEntry=fwResults[selectedKey];
+ const result=fwEntry&&fwEntry.sig===deviceSig(x)?fwEntry.result:null;
  if(result){
   const color=(result.verdict==='up-to-date'||result.verdict==='owner-confirmed')?'green':result.verdict==='update-available'?'orange':'gray';
   const line=el('div','device');line.append(el('span','bar '+color));
@@ -481,10 +491,10 @@ function renderDetail(x){detailSig=deviceSig(x);
  const checkBtn=el('button','',result?'Check firmware again':'Check firmware');
  checkBtn.addEventListener('click',()=>checkFirmware(checkBtn,x));
  fw.append(checkBtn);
- const guideBtn=el('button','secondary',guidanceQueued.has(name)?'Update guidance queued ✓':'Request update guidance');
- guideBtn.disabled=guidanceQueued.has(name);
- guideBtn.addEventListener('click',async()=>{await reqUpdate(guideBtn,name);
-  if(guideBtn.textContent.includes('queued')){guidanceQueued.add(name);guideBtn.disabled=true;}});
+ const guideBtn=el('button','secondary',guidanceQueued.has(deviceKey(x))?'Update guidance queued ✓':'Request update guidance');
+ guideBtn.disabled=guidanceQueued.has(deviceKey(x));
+ guideBtn.addEventListener('click',async()=>{await reqUpdate(guideBtn,name,deviceKey(x),x.mac||'');
+  if(guideBtn.textContent.includes('queued')){guidanceQueued.add(deviceKey(x));guideBtn.disabled=true;}});
  fw.append(guideBtn);
  if(x.manualConfirmation){
   const undoBtn=el('button','secondary','Undo confirmation');
@@ -519,14 +529,17 @@ async function checkFirmware(btn,x){btn.disabled=true;btn.textContent='Checking�
  let d=await r.json().catch(()=>({}));
  if(!r.ok){btn.disabled=false;btn.textContent='Check firmware';
   $('dashMsg').textContent='Firmware check did not go through. Please try again.';return}
- fwResults[deviceKey(x)]=d;renderDetail(x);}
-async function reqUpdate(btn,name){btn.disabled=true;btn.textContent='Requesting…';
- let r=await api({action:'update-request',device:name});
- btn.textContent=r.ok?'Guidance queued ✓':'Try again';if(!r.ok)btn.disabled=false;if(r.ok)guidanceQueued.add(name);
+ const key=deviceKey(x);const fresh=lastDevices.find(dev=>deviceKey(dev)===key)||x;
+ fwResults[key]={sig:deviceSig(x),result:d};
+ if(selectedKey===key)renderDetail(fresh);}
+async function reqUpdate(btn,name,key,mac){btn.disabled=true;btn.textContent='Requesting…';
+ let r=await api({action:'update-request',device:name,mac:mac||''});
+ btn.textContent=r.ok?'Guidance queued ✓':'Try again';if(!r.ok)btn.disabled=false;if(r.ok)guidanceQueued.add(key||name);
  if(r.ok)$('dashMsg').textContent='Update guidance requested for '+name+'. We will review it and send plain-English steps for the maker\'s own app or settings. Nothing is changed automatically.';}
-async function loginReq(){$('loginMsg').textContent='';
+async function loginReq(){if(authBusy)return;$('loginMsg').textContent='';
  if(!$('signinEmail').value.includes('@')){$('loginMsg').textContent='Please enter your email above first.';return}
- let r=await api({action:'login-request',email:$('signinEmail').value.trim()});
+ authBusy=true;$('loginBtn').disabled=true;
+ let r=await api({action:'login-request',email:$('signinEmail').value.trim()});authBusy=false;$('loginBtn').disabled=false;
  $('loginMsg').textContent=r.ok?'If that email is registered, a sign-in link is on its way. It works once and expires in 30 minutes.':'Something went wrong. Please try again.';}
 async function loginVerify(token){let r=await api({action:'login-verify',token});
  history.replaceState({},'',location.pathname);
@@ -535,10 +548,11 @@ async function loginVerify(token){let r=await api({action:'login-verify',token})
 async function legacyClaim(code){let r=await api({action:'legacy-claim',code});
  localStorage.removeItem('dkcode');localStorage.removeItem('dkhome');
  if(!r.ok)return false;show(await r.json());return true;}
-async function signIn(){$('signinError').textContent='';
+async function signIn(){if(authBusy)return;$('signinError').textContent='';
  if(!$('signinEmail').value.includes('@')||!$('signinPassword').value){$('signinError').textContent='Please enter your email and password.';return}
+ authBusy=true;$('signinBtn').disabled=true;
  let r=await api({action:'login',email:$('signinEmail').value.trim(),password:$('signinPassword').value});
- let d=await r.json().catch(()=>({}));
+ let d=await r.json().catch(()=>({}));authBusy=false;$('signinBtn').disabled=false;
  if(!r.ok){$('signinError').textContent=r.status===403?'Please verify your email first — tap the link we emailed you.':'That email or password did not match. Please try again, or use the sign-in link below.';return}
  show(d);}
 async function setPassword(){$('setPwMsg').textContent='';
