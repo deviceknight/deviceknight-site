@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cloak privacy checkup — DeviceKnight</title>
+<meta name="description" content="A guided privacy checkup for your own phone: camera, microphone, location, tracking, network and surroundings — with honest limits. A Knight plan feature, free for the Founding 50 during the pilot.">
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0b1220;color:#eef2ff;margin:0}
+.banner{background:#f5c542;color:#0b1220;padding:10px 16px;text-align:center;font-weight:600}
+.wrap{max-width:760px;margin:0 auto;padding:24px 18px 60px}
+a{color:#f5c542}h1{font-size:36px;margin:16px 0 8px}h2{margin-top:0}h3{margin:0 0 6px}
+p,li{line-height:1.6;color:#c7d2ea}.card{background:#141d31;border:1px solid #2a3a5c;border-radius:18px;padding:22px;margin:16px 0}
+.small{font-size:14px;color:#93a4c4}.wordmark{font-weight:800;font-size:20px;color:#eef2ff;text-decoration:none}.wordmark span{color:#f5c542}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}
+.tabs button,.profiles button{background:#243454;color:#eef2ff;border:1px solid #3a4d75;border-radius:12px;padding:16px;font-size:18px;font-weight:800;cursor:pointer}
+.profiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.profiles button{font-size:16px;padding:14px 8px}
+.tabs button[aria-selected="true"],.profiles button[aria-selected="true"]{background:#f5c542;color:#111827;border-color:#f5c542}
+button:focus-visible,a:focus-visible{outline:3px solid #f5c542;outline-offset:2px}
+.cat{margin:26px 0 4px;color:#f5c542;font-size:20px}
+.check{border-top:1px solid #2a3a5c;padding:18px 0}.check:first-of-type{border-top:0}
+.path{background:#0b1220;border-radius:10px;padding:10px 14px;font-weight:650;color:#eef2ff}
+.limit{border-left:4px solid #f5c542;padding-left:12px}
+.status{font-size:14px;font-weight:800;color:#93a4c4}
+.actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.actions button{background:#243454;color:#eef2ff;border:1px solid #3a4d75;border-radius:10px;padding:12px 6px;font-size:15px;font-weight:700;cursor:pointer}
+.actions button[aria-pressed="true"]{background:#f5c542;color:#111827;border-color:#f5c542}
+.score{font-size:30px;font-weight:900}.band-done{color:#6ee7a8}.band-part{color:#fdba74}.band-none{color:#fca5a5}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{border-bottom:1px solid #2a3a5c;padding:10px 8px;text-align:left;vertical-align:top;color:#c7d2ea}th{color:#eef2ff}
+.reset{background:transparent;color:#f5c542;border:1px solid #f5c542;border-radius:10px;padding:12px 18px;font-weight:800;cursor:pointer}
+@media(max-width:560px){.actions,.profiles{grid-template-columns:1fr}h1{font-size:30px}}
+</style></head><body>
+<div class="banner">Pilot phase — free scan and Founding 50 only. Paid plans are not available until launch.</div>
+<div class="wrap">
+<a class="wordmark" href="/">Device<span>Knight</span></a>
+<h1>Cloak privacy checkup</h1>
+<p>Cloak is a <strong>privacy companion for your own phone</strong> — not a cloaking device, not a shield, and not a malware scanner. It guides you through camera, microphone, location, tracking, network and surroundings settings your phone already has, and shows plainly what you reviewed, what your phone reports, and what remains unknown. A <strong>Knight plan feature</strong>, free for the Founding 50 during the pilot; paid plans are not available until launch and no price is set yet. The checkup itself needs <strong>no account and no sign-in</strong>, and nothing is synced anywhere.</p>
+<p class="small">Honest limits, up front: no app can guarantee a phone is untrackable or unseen. Whoever runs a network still sees a device connected. Your carrier always knows your phone on cellular, and signed-in apps know who you are. Every item here is a <strong>manual review by you</strong> — completing this checklist does not change your phone by itself, and DeviceKnight cannot read your phone's settings from this page.</p>
+<p class="small"><strong>Private by design:</strong> your answers stay on this page, in this tab only. Nothing is sent, saved, or stored — no sensors, no permissions, no tracking code. Close the tab and they're gone. Use Reset anytime.</p>
+
+<div class="card">
+<h2>Before you start</h2>
+<p><strong>Available here:</strong> guided settings review with exact tap paths, honest limits, and a restore checklist. <strong>Not available:</strong> automatic protection, tracker blocking (a later, separately tested phase), reading other apps' permissions, or changing any setting for you.</p>
+<ul>
+<li>For your own, personal phone. If your employer manages your phone, leave its controls to your administrator — don't work around them.</li>
+<li>Never switch off emergency connectivity: keep emergency calling, emergency alerts, and any navigation you rely on available.</li>
+<li>Cloak never jams signals, spoofs location, or touches other people's devices or cameras. For cameras around you, it only guides consent and privacy choices — and controls only for cameras you own.</li>
+<li>Some steps have tradeoffs (maps, video calls, camera apps). Each check names its tradeoff before you act.</li>
+</ul>
+</div>
+
+<div class="card">
+<h2>1. Pick a privacy session</h2>
+<div class="profiles" role="tablist" aria-label="Privacy session profile">
+<button id="profile-everyday" role="tab" aria-selected="true" type="button">Everyday</button>
+<button id="profile-private" role="tab" aria-selected="false" type="button">Private Conversation</button>
+<button id="profile-travel" role="tab" aria-selected="false" type="button">Travel</button>
+</div>
+<p id="profileNote" class="small"></p>
+<p class="small">A profile is a checklist focus, not an invisible status. Nothing turns on or off by picking one.</p>
+<h2>2. Your phone</h2>
+<div class="tabs" role="tablist" aria-label="Phone type">
+<button id="tab-ios" role="tab" aria-selected="true" type="button">iPhone</button>
+<button id="tab-android" role="tab" aria-selected="false" type="button">Android</button>
+</div>
+<p class="small">Work down the list on your phone. For each item, follow the tap path, then mark <strong>I reviewed it</strong>, <strong>Needs attention</strong>, or <strong>Unavailable on my phone</strong>. Menu names vary by version — if a path looks different, search Settings for the bold words. Progress is kept separately for iPhone and Android.</p>
+<div id="checks"></div>
+</div>
+
+<div class="card" aria-live="polite">
+<h2>Your review progress</h2>
+<p class="score" id="scoreBand">Not reviewed</p>
+<p id="scoreDetail">Mark items above and your progress appears here.</p>
+<p class="small">This is self-attestation: it records what you marked reviewed, not settings DeviceKnight verified, and it is not a safety guarantee. Items marked Unavailable don't count against you.</p>
+<button class="reset" id="resetBtn" type="button">Reset my answers</button>
+</div>
+
+<div class="card">
+<h2>When you're done: restore checklist</h2>
+<p>Privacy sessions end. If you changed settings for a conversation or a trip, walk this list to put your phone back the way you like it:</p>
+<ul>
+<li>Location: re-enable Precise Location for maps or ride apps that need it.</li>
+<li>Camera/microphone: re-allow apps you use for calls and photos.</li>
+<li>AirDrop / Quick Share: back to Contacts if you share with family.</li>
+<li>Wi-Fi: at home, a fixed privacy address keeps DeviceKnight's new-device alerts working.</li>
+<li>VPN/DNS: keep them if they don't break your apps; otherwise turn them off knowingly, not by accident.</li>
+</ul>
+<p class="small">Cloak only ever suggests changes — it makes none itself, so there is nothing for it to silently revert. If you don't remember a setting's original value, leave it as it is rather than guessing. Emergency calling and alerts stay on throughout.</p>
+</div>
+
+<div class="card">
+<h2>What a phone app can and can't do</h2>
+<p>This guided checkup is phase 1. Native iPhone/Android apps and any tracker filtering come later, separately tested — and even then the phone's own rules apply:</p>
+<table>
+<tr><th>Capability</th><th>iPhone</th><th>Android</th></tr>
+<tr><td>Camera / microphone</td><td>Manual per-app review in Privacy &amp; Security; you see the OS indicators. No global control by Cloak.</td><td>Manual settings; supported Android 12+ phones have user-operated sensor toggles. No automatic toggle.</td></tr>
+<tr><td>Location / tracking</td><td>Manual Location Services, Precise Location and Tracking choices; App Privacy Report is viewed by you.</td><td>Manual location and permissions review; Privacy Dashboard on supported Android 12+ phones.</td></tr>
+<tr><td>Web trackers</td><td>Later phase: Safari content blocker you enable. Safari only — no protection claim outside it.</td><td>Browser guidance now; any native filter is a later opt-in spike with explicit VPN consent.</td></tr>
+<tr><td>Network / cellular</td><td>A legitimate VPN may protect routed traffic. Entitlements and App Review required for any Cloak VPN.</td><td>VpnService with your consent, visible connection, one active VPN per user/profile.</td></tr>
+<tr><td>Other cameras</td><td colspan="2">Consent and privacy guidance for spaces; controls only for devices you own or administer. No nearby-camera detection guarantee, no interference.</td></tr>
+<tr><td>Review evidence</td><td>Self-attestation, not a device-wide permission audit; no private APIs.</td><td>Self-attestation first; Android restricts broad app discovery.</td></tr>
+<tr><td>Make you untrackable</td><td colspan="2">No app can. Anyone claiming otherwise is overselling.</td></tr>
+</table>
+<p class="small">At home, one exception: keep a fixed privacy address (or mark your phone in your dashboard) so DeviceKnight's new-device alerts keep working. Rotate on networks you don't control; stay recognizable on the one we guard for you.</p>
+</div>
+
+<p class="small"><a href="/">Home</a> · <a href="/app.html">My dashboard</a> · <a href="/help.html">Help me now</a> · <a href="/privacy.html">Privacy</a></p>
+</div>
+<script>
+const PROFILES={
+everyday:'Everyday: the full review, tuned for daily life — camera, microphone, location and tracking first, network basics after. Tradeoffs are mild; nothing here should break maps or calls if you keep the apps you rely on allowed.',
+private:'Private Conversation: focus on microphone, camera, nearby sharing and lock-screen previews before a sensitive talk. Expect tradeoffs — video-call and voice apps may need permission back afterward; use the restore checklist when you are done.',
+travel:'Travel: focus on network items — privacy address, auto-join, VPN, encrypted DNS — plus location precision on unfamiliar networks. Hotel Wi-Fi passes may need re-registering after an address rotation; keep emergency connectivity and navigation available.'
+};
+const CHECKS=[
+{id:'camera',cat:'Camera',title:'Camera access per app',why:'Only apps that truly need the camera should have it. Review the list and remove surprises.',tradeoff:'Video calls and photo apps stop working until you re-allow them.',limit:'Cloak cannot switch your camera off globally, and cannot see which apps used it — the OS indicator dot is your live signal.',ios:'Settings \u2192 Privacy & Security \u2192 Camera \u2192 turn off apps that don\u2019t need it.',android:'Settings \u2192 Privacy \u2192 Permission manager \u2192 Camera \u2192 review each app. On supported Android 12+ phones, quick-settings Camera access toggle is yours to operate.'},
+{id:'microphone',cat:'Microphone',title:'Microphone access per app',why:'Same idea as camera: voice notes and calls need it; a flashlight app does not.',tradeoff:'Voice assistants, dictation and call apps need it back to work.',limit:'No app can guarantee nothing is listening; removing access and watching the OS indicator are the real controls.',ios:'Settings \u2192 Privacy & Security \u2192 Microphone \u2192 turn off apps that don\u2019t need it.',android:'Settings \u2192 Privacy \u2192 Permission manager \u2192 Microphone \u2192 review each app. On supported Android 12+ phones, quick-settings Mic access toggle is yours to operate.'},
+{id:'location',cat:'Location',title:'Location precision & app access',why:'Many apps ask for exact location when approximate \u2014 or none \u2014 would do. Precise location is the most identifying data your phone shares.',tradeoff:'Maps, rides and weather work worse on approximate; keep precise for the few that need it.',limit:'Your carrier still knows roughly where your phone is; this controls apps, not the cell network.',ios:'Settings \u2192 Privacy & Security \u2192 Location Services \u2192 review each app; turn Precise Location off where it isn\u2019t needed.',android:'Settings \u2192 Location \u2192 App location permissions \u2192 set apps to Approximate or Don\u2019t allow where exact isn\u2019t needed.'},
+{id:'privacy-report',cat:'Location',title:'App privacy report / dashboard',why:'Your phone already records which apps used sensors and contacted trackers. Looking once teaches you what to tighten.',tradeoff:'None \u2014 this is read-only. It may take a week of use to fill in.',limit:'You view it yourself; Cloak cannot read it for you, and absence of entries is not proof of absence.',ios:'Settings \u2192 Privacy & Security \u2192 App Privacy Report \u2192 Turn On, then review after a few days.',android:'Settings \u2192 Privacy \u2192 Privacy dashboard (supported Android 12+) \u2192 review sensor and permission use.'},
+{id:'tracking',cat:'Tracking',title:'App tracking permission',why:'Stops apps from asking to track you across other companies\u2019 apps and websites for advertising.',tradeoff:'Ads get less relevant; apps otherwise work the same.',limit:'Apps you\u2019re signed into still know what you do inside them. This limits cross-app tracking, not first-party data.',ios:'Settings \u2192 Privacy & Security \u2192 Tracking \u2192 turn off Allow Apps to Request to Track.',android:'Settings \u2192 Privacy \u2192 Ads \u2192 Delete advertising ID (and opt out of ads personalization where offered).'},
+{id:'ad-id',cat:'Tracking',title:'Advertising ID reset',why:'Your ad ID is a name tag advertisers use to build a profile. Deleting/resetting it breaks that thread.',tradeoff:'None noticeable day to day.',limit:'A new ID is issued; profiles can rebuild. Pair with the tracking setting above.',ios:'Covered by Tracking above; also Settings \u2192 Privacy & Security \u2192 Apple Advertising \u2192 Personalized Ads off.',android:'Settings \u2192 Privacy \u2192 Ads \u2192 Delete advertising ID.'},
+{id:'browser',cat:'Tracking',title:'Browser privacy',why:'Trackers in the browser follow you site to site. Built-in protections cut most of it without extra apps.',tradeoff:'A few sites may ask you to sign in more often.',limit:'Sites you sign into still know you. Private browsing hides history on the phone, not from the network. Tracker filtering beyond this is a later, tested phase \u2014 nothing here blocks anything today.',ios:'Settings \u2192 Safari \u2192 Prevent Cross-Site Tracking on; Hide IP Address from Trackers on.',android:'Chrome \u2192 Settings \u2192 Privacy and security \u2192 Third-party cookies: Block; Safe Browsing on.'},
+{id:'private-address',cat:'Network',title:'Private Wi-Fi address',why:'Stops every network from seeing your phone\u2019s permanent hardware ID, so you can\u2019t be followed from place to place by that ID.',tradeoff:'Hotel paid-Wi-Fi passes may need re-registering after a rotation; some home controls keyed to your phone may need the fixed setting.',limit:'The network owner still sees a device connected, and how much data it uses. At home, use Fixed so DeviceKnight alerts keep working; use Rotating elsewhere.',ios:'Settings \u2192 Wi-Fi \u2192 tap (i) next to the network \u2192 Private Wi-Fi Address \u2192 Rotating (untrusted) or Fixed (home).',android:'Settings \u2192 Network & internet \u2192 Internet \u2192 tap the network \u2192 Privacy \u2192 Use randomized MAC.'},
+{id:'device-name',cat:'Network',title:'Generic device name',why:'Your phone\u2019s name is broadcast to nearby devices. A name with your name in it tells every network whose phone it is.',tradeoff:'Harder to spot your phone in your own device lists.',limit:'A generic name hides your name, not your presence \u2014 the device still shows in lists.',ios:'Settings \u2192 General \u2192 About \u2192 Name \u2192 change to something generic, like \u201CPhone\u201D.',android:'Settings \u2192 About phone \u2192 Device name \u2192 change to something generic, like \u201CPhone\u201D.'},
+{id:'nearby',cat:'Network',title:'AirDrop / Nearby visibility',why:'Limits who nearby can see and send things to your phone in public places.',tradeoff:'Sharing with new people takes an extra step.',limit:'People in your contacts can still reach you on Contacts Only \u2014 that\u2019s the point of the setting.',ios:'Settings \u2192 General \u2192 AirDrop \u2192 Contacts Only (or Receiving Off in crowds).',android:'Settings \u2192 Connected devices \u2192 Connection preferences \u2192 Quick Share \u2192 visibility: Your devices or Contacts.'},
+{id:'autojoin',cat:'Network',title:'Wi-Fi auto-join',why:'Auto-joining remembered open networks can connect you to a look-alike hotspot without asking.',tradeoff:'You tap to join new networks manually.',limit:'Manual joining prevents a real attack; it does not make an open network safe once joined.',ios:'Settings \u2192 Wi-Fi \u2192 tap (i) on open networks \u2192 Auto-Join off; forget networks you don\u2019t use.',android:'Settings \u2192 Network & internet \u2192 Internet \u2192 Saved networks \u2192 turn off Auto-connect for open networks.'},
+{id:'vpn',cat:'Network',title:'VPN on untrusted Wi-Fi',why:'Encrypts your traffic so the local network and its provider can\u2019t see where you\u2019re going.',tradeoff:'Some banking/streaming apps object; speeds can dip.',limit:'The VPN provider sees it instead \u2014 choose one you trust. The network still sees VPN use and data volume. Cloak itself offers no VPN today.',ios:'Use a trusted VPN app, or iCloud Private Relay for Safari: Settings \u2192 [your name] \u2192 iCloud \u2192 Private Relay.',android:'Use a trusted VPN app; turn on Always-on VPN in Settings \u2192 Network & internet \u2192 VPN if offered. Only one VPN runs at a time \u2014 never let an app silently replace yours.'},
+{id:'dns',cat:'Network',title:'Encrypted DNS',why:'Your DNS lookups are a list of every site you visit. Encrypting them keeps that list off the local network.',tradeoff:'Rare captive-portal or filtering quirks on some networks.',limit:'Destination addresses can still hint at sites; encrypted DNS closes one window, not all.',ios:'Settings \u2192 [your name] \u2192 iCloud \u2192 Private Relay (Safari), or install a trusted encrypted-DNS profile.',android:'Settings \u2192 Network & internet \u2192 Private DNS \u2192 set a trusted provider hostname.'},
+{id:'scanning',cat:'Network',title:'Bluetooth & scanning hygiene',why:'Stores and venues track phones by Bluetooth/Wi-Fi beacons. Limiting background scanning reduces that trail.',tradeoff:'Location accuracy indoors can dip; earbuds/watches need Bluetooth itself left on.',limit:'Scanning toggles reduce beacon exposure; they do not make the phone undetectable nearby.',ios:'Settings \u2192 Privacy & Security \u2192 Location Services \u2192 System Services \u2192 Networking & Wireless off if unneeded.',android:'Settings \u2192 Location \u2192 Location services \u2192 Wi-Fi scanning and Bluetooth scanning off if unneeded.'},
+{id:'lockscreen',cat:'Surroundings',title:'Lock-screen notifications',why:'Message previews on a locked phone leak content to anyone who picks it up.',tradeoff:'You unlock to read messages instead of glancing.',limit:'This is physical privacy, not network privacy \u2014 still worth the 30 seconds.',ios:'Settings \u2192 Notifications \u2192 Show Previews \u2192 When Unlocked.',android:'Settings \u2192 Notifications \u2192 Lock screen notifications \u2192 Hide sensitive content.'},
+{id:'surroundings',cat:'Surroundings',title:'Cameras around you',why:'Rental, hotel and workplace cameras are a consent question, not a tech trick. Know what you own, ask about what you don\u2019t, and use privacy modes on your own cameras.',tradeoff:'Asking can feel awkward; covering your own camera lens when idle costs nothing.',limit:'Cloak cannot detect nearby cameras reliably and must never interfere with them. Controls here are only for devices you own or administer; for others, consent and house rules are the tools.',ios:'Your own cameras: use the maker app\u2019s privacy mode after verifying the model. In rentals: check the listing\u2019s camera disclosure and ask the host.',android:'Your own cameras: use the maker app\u2019s privacy mode after verifying the model. In rentals: check the listing\u2019s camera disclosure and ask the host.'}
+];
+const STATUS_LABEL={reviewed:'User marked reviewed',attention:'Needs attention',unavailable:'Unavailable'};
+function reviewProgress(answers,total){
+  const vals=Object.values(answers);
+  const reviewed=vals.filter(v=>v==='reviewed').length;
+  const attention=vals.filter(v=>v==='attention').length;
+  const unavailable=vals.filter(v=>v==='unavailable').length;
+  const applicable=Math.max(total-unavailable,0);
+  const pct=applicable?Math.round(reviewed/applicable*100):0;
+  const band=vals.length===0?'Not reviewed':(applicable>0&&reviewed===applicable&&attention===0)?'Review complete':pct>=60?'Mostly reviewed':'Partly reviewed';
+  return{band,reviewed,attention,unavailable,applicable,total,pct};
+}
+let platform='ios',profile='everyday';
+const answers={ios:{},android:{}};
+const checksEl=document.getElementById('checks');
+function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;}
+function renderScore(){
+  const s=reviewProgress(answers[platform],CHECKS.length);
+  const bandEl=document.getElementById('scoreBand'),detail=document.getElementById('scoreDetail');
+  bandEl.textContent=s.band;
+  bandEl.className='score'+(s.band==='Review complete'?' band-done':s.band==='Not reviewed'?' band-none':' band-part');
+  detail.textContent=s.band==='Not reviewed'
+    ?'Mark items above and your progress appears here.'
+    :s.reviewed+' of '+s.applicable+' applicable items marked reviewed by you ('+s.pct+'%)'
+      +(s.attention?', '+s.attention+' need attention':'')
+      +(s.unavailable?', '+s.unavailable+' unavailable on your phone':'')
+      +'. Reviewed means you checked it \u2014 not that DeviceKnight verified protection.';
+}
+function renderChecks(){
+  checksEl.replaceChildren();
+  let lastCat='';
+  CHECKS.forEach((c,i)=>{
+    if(c.cat!==lastCat){checksEl.append(el('h3',c.cat,'cat'));lastCat=c.cat;}
+    const box=el('div',null,'check');
+    const status=answers[platform][c.id]?STATUS_LABEL[answers[platform][c.id]]:'Not reviewed';
+    box.append(el('h3',(i+1)+'. '+c.title),el('p','Status: '+status,'status'),el('p',c.why),el('p',platform==='ios'?c.ios:c.android,'path'),el('p','Tradeoff: '+c.tradeoff),el('p','Limit: '+c.limit,'limit'));
+    const row=el('div',null,'actions');
+    [['reviewed','I reviewed it'],['attention','Needs attention'],['unavailable','Unavailable on my phone']].forEach(([v,label])=>{
+      const b=el('button',label);b.type='button';
+      b.setAttribute('aria-pressed',String(answers[platform][c.id]===v));
+      b.setAttribute('aria-label',label+': '+c.title);
+      b.addEventListener('click',()=>{answers[platform][c.id]=v;renderChecks();renderScore();});
+      row.append(b);
+    });
+    box.append(row);checksEl.append(box);
+  });
+}
+function setPlatform(p){
+  platform=p;
+  document.getElementById('tab-ios').setAttribute('aria-selected',String(p==='ios'));
+  document.getElementById('tab-android').setAttribute('aria-selected',String(p==='android'));
+  renderChecks();renderScore();
+}
+function setProfile(p){
+  profile=p;
+  ['everyday','private','travel'].forEach(k=>document.getElementById('profile-'+k).setAttribute('aria-selected',String(k===p)));
+  document.getElementById('profileNote').textContent=PROFILES[p];
+}
+document.getElementById('tab-ios').addEventListener('click',()=>setPlatform('ios'));
+document.getElementById('tab-android').addEventListener('click',()=>setPlatform('android'));
+['everyday','private','travel'].forEach(k=>document.getElementById('profile-'+k).addEventListener('click',()=>setProfile(k)));
+document.getElementById('resetBtn').addEventListener('click',()=>{answers.ios={};answers.android={};renderChecks();renderScore();});
+setProfile('everyday');renderChecks();renderScore();
+</script></body></html>
