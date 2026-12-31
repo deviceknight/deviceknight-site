@@ -28,7 +28,9 @@ export function planOf(rec) {
   if (raw === undefined || raw === null) return "pilot";
   if (typeof raw !== "string") return "free";
   const v = raw.trim().toLowerCase();
-  if (v === "") return "pilot"; // empty = absent (legacy), not a plan
+  // A present-but-empty/whitespace plan is corrupt, not legacy: legacy
+  // records have no field at all (handled above). Fail closed (QA
+  // Dec 31 pass 4: "" and "   " previously granted pilot).
   return PLANS.includes(v) ? v : "free";
 }
 export const hasPaidFeatures = (rec) => planOf(rec) !== "free";
@@ -44,7 +46,12 @@ const FREE_DEVICE_FIELDS = [
 export function stripDeviceForFree(device) {
   const out = { locked: true };
   for (const k of FREE_DEVICE_FIELDS) {
-    if (device?.[k] !== undefined && device[k] !== "") out[k] = device[k];
+    const v = device?.[k];
+    // Scalar only: an allowlisted field holding a nested object/array
+    // (corrupt stored record) must not smuggle paid detail past the
+    // allowlist (QA Dec 31 pass 4).
+    if ((typeof v === "string" && v !== "") ||
+        (typeof v === "number" && Number.isFinite(v))) out[k] = v;
   }
   return out;
 }

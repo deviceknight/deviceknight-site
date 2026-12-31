@@ -172,6 +172,7 @@ const pub = (rec) => {
     devices: devices.map(stripDeviceForFree),
     sentry: { total: devices.length, needingAttention: full.attention.needingAttention },
     sentinelLatest: null,
+    sentinelReportCount: 0,
     changeEvents: [],
     proof: null,
     updateRequests: [],
@@ -543,9 +544,15 @@ export function createHandler(store, env = process.env) {
         const homeCode = presented ? await homeForUploadToken(store, presented) : null;
         const rec = homeCode ? await store.get(homeCode, { type: "json" }) : null;
         if (!rec) return fail(401, "unauthorized");
+        // Undo entries are delivered even on a lapsed/free plan: the
+        // owner can always take a fix back (QA Dec 31 pass 4 — undo
+        // queued but never delivered, so it silently never applied).
+        // New (non-undo) fixes and Defender scans stay paid.
+        const queue = cleanFwQueue(rec);
         return json({ ok: true,
           defenderScan: hasPaidFeatures(rec) && Boolean(rec.defenderScanQueuedAt),
-          firewallFixes: hasPaidFeatures(rec) ? cleanFwQueue(rec) : [] });
+          firewallFixes: hasPaidFeatures(rec) ? queue
+            : queue.filter((e) => typeof e.undoOf === "string") });
       }
 
       if (action === "sentinel-upload") {
@@ -566,10 +573,49 @@ export function createHandler(store, env = process.env) {
         if (rec.verificationRequired && !rec.verified) return fail(403, "email verification required");
         // PC scanning is a paid (Knight) feature — same gate as the
         // session sentinel-report path, enforced server-side here too.
-        if (!hasPaidFeatures(rec)) return planRequired();
-        const summary = normalizeSentinelReport(body.report);
+        // One exception (QA Dec 31 pass 4): a lapsed/free plan may
+        // report back the result of a queued firewall UNDO, so the
+        // take-back actually retires instead of re-applying every
+        // scan. Only results matching a queued undo entry are
+        // processed; the PC report itself is NOT stored for free.
+        let summary;
+        try { summary = normalizeSentinelReport(body.report); }
+        catch (err) {
+          if (!hasPaidFeatures(rec)) return planRequired();
+          throw err;
+        }
+        const allFixes = summary.schemaVersion >= 4 ? (summary.deep?.firewall?.fixes || []) : [];
+        if (!hasPaidFeatures(rec)) {
+          const undoIds = new Set(cleanFwQueue(rec)
+            .filter((e) => typeof e.undoOf === "string").map((e) => e.id));
+          const undoFixes = allFixes.filter((f) => undoIds.has(f.id));
+          if (!undoFixes.length) {
+            const alreadyLogged = allFixes.some((f) => cleanFwLog(rec)
+              .some((e) => e.id === f.id && typeof e.undoOf === "string"));
+            if (alreadyLogged) return json({ ok: true, duplicate: true });
+            return planRequired();
+          }
+          await writeHomeMerged(store, homeCode, rec, (latest) => {
+            let queue = cleanFwQueue(latest);
+            const log = cleanFwLog(latest);
+            const at = new Date().toISOString();
+            for (const fix of undoFixes) {
+              const matched = queue.find((e) => e.id === fix.id &&
+                typeof e.undoOf === "string");
+              if (!matched) continue;
+              if (fix.result !== "needs-admin") {
+                queue = queue.filter((e) => e !== matched);
+              }
+              log.push({ id: fix.id, action: fix.action, target: fix.target,
+                result: fix.result, prev: fix.prev, at, undoOf: matched.undoOf });
+            }
+            latest.firewallFixQueue = queue.slice(-FW_QUEUE_CAP);
+            latest.firewallFixLog = log.slice(-FW_LOG_CAP);
+          });
+          return json({ ok: true, undoResultsRecorded: undoFixes.length });
+        }
         const result = await storeSentinelSummary(store, homeCode, rec, summary);
-        const fwFixes = summary.schemaVersion >= 4 ? (summary.deep?.firewall?.fixes || []) : [];
+        const fwFixes = allFixes;
         // A duplicate re-upload must not re-log fix results.
         const processFixes = fwFixes.length && !result.body.duplicate;
         if ((summary.deep?.defenderScan?.ran && rec.defenderScanQueuedAt) || processFixes) {
@@ -662,22 +708,44 @@ export function createHandler(store, env = process.env) {
       if (action === "update-request") {
         if (!hasPaidFeatures(rec)) return planRequired();
         const raw = cleanStr(body.device, 120);
-        const confirmedNames = new Set(applyConfirmations(
-          analyzeDevices(Array.isArray(rec.devices) ? rec.devices : []), rec.manualConfirmations)
+        // MAC identifies the exact device: the UI sends a friendly name
+        // ("Ring device") shared by several devices and absent from the
+        // scanned names, so name-only matching both queued guidance for
+        // owner-confirmed devices and collapsed distinct devices (QA
+        // Dec 30 pass 3). Name-only stays permissive for no-MAC devices.
+        const wantMac = (cleanStr(body.mac, 40) || "").toLowerCase();
+        const analyzed = applyConfirmations(
+          analyzeDevices(Array.isArray(rec.devices) ? rec.devices : []), rec.manualConfirmations);
+        const byMac = wantMac
+          ? analyzed.find((d) => String(d.mac || "").toLowerCase() === wantMac) || null
+          : null;
+        if (wantMac && !byMac) return fail(404, "device not found in your last scan");
+        const confirmedNames = new Set(analyzed
           .filter((d) => d.manualConfirmation)
           .flatMap((d) => [d.name, d.friendly_name, d.hostname].filter(Boolean)));
-        if (raw && confirmedNames.has(raw)) {
+        if ((byMac && byMac.manualConfirmation) || (raw && confirmedNames.has(raw))) {
           return json({ ok: true, excluded: "owner-confirmed" });
         }
         const request = {
           device: raw && raw.trim() ? raw : "Device",
+          ...(wantMac ? { mac: wantMac } : {}),
           requested: new Date().toISOString(),
           status: "queued",
         };
+        // Repeat clicks / poll-rebuilt buttons / guidance-for-all after a
+        // reload must not pile up duplicates (or inflate the proof count):
+        // same device queued within 7 days dedupes; older may re-request.
+        const dedupeKey = wantMac || request.device.toLowerCase();
+        const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+        let deduped = null;
         await writeHomeMerged(store, sessionCode, rec, (latest) => {
-          latest.updateRequests = [...(latest.updateRequests || []), request].slice(-50);
+          const list = Array.isArray(latest.updateRequests) ? latest.updateRequests : [];
+          deduped = list.find((r) => r && r.status === "queued" &&
+            String(r.mac || r.device || "").toLowerCase() === dedupeKey &&
+            Date.parse(r.requested) >= cutoff) || null;
+          latest.updateRequests = deduped ? list : [...list, request].slice(-50);
         });
-        return json({ ok: true, request });
+        return json({ ok: true, request: deduped || request, ...(deduped ? { deduped: true } : {}) });
       }
       if (action === "firmware-check") {
         if (!hasPaidFeatures(rec)) return planRequired();
@@ -823,7 +891,10 @@ export function createHandler(store, env = process.env) {
             removed = latest.firewallFixQueue.length !== queue.length;
           });
           if (!removed) return fail(404, "queued firewall fix not found");
-          return json({ ok: true, cancelled: true, firewallFixQueue: cleanFwQueue(rec) });
+          // Free/lapsed: don't echo the remaining (paid) queue back —
+          // pub() strips it, action responses must too (QA pass 4).
+          return json({ ok: true, cancelled: true,
+            firewallFixQueue: hasPaidFeatures(rec) ? cleanFwQueue(rec) : [] });
         }
         const log = cleanFwLog(rec);
         // A needs-admin attempt and its later applied retry share the
@@ -848,7 +919,10 @@ export function createHandler(store, env = process.env) {
         });
         if (full) return fail(400, "too many firewall fixes already queued");
         return json({ ok: true, queued: entry, deduped,
-          firewallFixQueue: cleanFwQueue(rec) });
+          // Free/lapsed: only the undo entry just requested, never
+          // the rest of the paid queue (QA pass 4).
+          firewallFixQueue: hasPaidFeatures(rec) ? cleanFwQueue(rec)
+            : cleanFwQueue(rec).filter((e) => e.id === entry.id) });
       }
       if (action === "pc-confirm" || action === "pc-confirm-undo") {
         if (action === "pc-confirm" && !hasPaidFeatures(rec)) return planRequired();
