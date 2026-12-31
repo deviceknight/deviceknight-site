@@ -44,10 +44,10 @@ const $=id=>document.getElementById(id);
 const api=async(body)=>fetch('/.netlify/functions/api',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-deviceknight':'1'},body:JSON.stringify(body)});
 let downloadName='';let lastDevices=[];let selectedKey='';let lastScanAt='';let fwResults={};let guidanceQueued=new Set();let scrolledUpdates=false;
 let detailSig='';let confirmOpenKey='';let confirmFwValue=null;let pollSeq=0;let pollTimer=null;
-let defenderScanQueued=false;let plan='pilot';let attention={needingAttention:0,pcWorthALook:null,changes:0};
+let defenderScanQueued=false;let firewallFixQueue=[];let firewallFixLog=[];let fwConfirmKey='';let lastPcReport=null;let plan='pilot';let attention={needingAttention:0,pcWorthALook:null,changes:0};
 const isFree=()=>plan==='free';
 const UPGRADE='Knight plan — coming at launch. Founding 50 included free during pilot.';
-function notePlan(d){if(d&&d.plan)plan=d.plan;if(d&&d.attention)attention=d.attention;if(d)defenderScanQueued=Boolean(d.defenderScanQueued);}
+function notePlan(d){if(d&&d.plan)plan=d.plan;if(d&&d.attention)attention=d.attention;if(d)defenderScanQueued=Boolean(d.defenderScanQueued);if(d&&Array.isArray(d.firewallFixQueue))firewallFixQueue=d.firewallFixQueue;if(d&&Array.isArray(d.firewallFixLog))firewallFixLog=d.firewallFixLog;}
 function show(d){$('register').style.display='none';$('dash').style.display='block';
  if(d&&d.home)$('title').textContent=d.home+' dashboard';
  if(d&&d.code)$('code').textContent=d.code;
@@ -152,12 +152,16 @@ const PC_CHECKS={
 'DK-PROXY':['Proxy settings','look','A proxy is set for this PC. Fine if you or work set it; suspicious if not.','No proxy is set.'],
 'DK-DNS':['DNS settings','look','Custom DNS is set. Fine if you chose it (e.g. filtering DNS); worth confirming.','DNS comes from your router (DHCP).'],
 'DK-ASSISTIVE':['Accessibility tools','look','','Listed neutrally — accessibility tools are legitimate and are never treated as a finding.'],
+'DK-FW-RULES':['Firewall rules worth a look','fix','Some firewall rules let programs accept connections from anywhere, run from a temp folder, or belong to remote-access tools. See the firewall section below — you can approve disabling a flagged rule there.','No flagged firewall rules found.'],
+'DK-FW-LOGGING':['Firewall logging','look','Firewall logging is off for at least one network type, so blocked-connection records are not kept. You can approve turning it on in the firewall section below.','Firewall logging is on.'],
+'DK-NET-PROFILE':['Network type (private/public)','look','This network is set to public (or mixed). Public is stricter; private allows sharing with your own devices. Only switch to private on a home network you trust — see the firewall section below.','Network type looks right for home use.'],
+'DK-FW-SERVICE':['Windows Firewall service','fix','The Windows Firewall service itself is not running, so firewall protection may not be working at all. Restart this computer; if it stays off, ask us for help.','Windows Firewall service is running.'],
 'DK-KEYLOGGER':['Keylogger / spyware detection','look','','Not checked — this PC check cannot see inside other programs.'],
 'DK-TRACKING':['Tracker detection','look','','Not checked by this PC check.'],
 'DK-MALWARE':['Malware file scan','look','','Not checked by DeviceKnight itself — queue a Defender quick scan below; Defender does the malware scanning.']};
-const PC_METRIC_TEXT={'DK-PERSIST-TASKS':['scheduledTaskCount','',' non-Windows scheduled task(s).'],'DK-PERSIST-SERVICES':['serviceCount','',' auto-start non-Windows service(s).'],'DK-PERSIST-WMI':['wmiConsumerCount','',' WMI consumer(s).'],'DK-SUSPICIOUS-PROC':['suspiciousProcessCount','',' flagged program(s).'],'DK-DEF-FULLSCAN':['defenderFullScanAgeDays','Last full scan was ',' day(s) ago.'],'DK-HOSTS':['hostsFlaggedCount','',' flagged redirect(s).'],'DK-DEF-SIG':['defenderSignatureAgeDays','Antivirus definitions are ',' day(s) old.'],'DK-DEF-QUICKSCAN':['defenderQuickScanAgeDays','Last quick scan was ',' day(s) ago.'],'DK-DEF-HISTORY':['defenderDetectionCount','',' past detection(s) reported.'],'DK-WIN-UPDATE':['windowsUpdateAgeDays','Last Windows update installed ',' day(s) ago.'],'DK-STARTUP':['startupCount','',' program(s) start with Windows.'],'DK-REMOTE-TOOLS':['remoteAccessToolCount','',' remote-access tool(s) found.'],'DK-EXT-CHROME':['chromeRiskyExtensionCount','',' broad-permission extension(s) of '],'DK-EXT-EDGE':['edgeRiskyExtensionCount','',' broad-permission extension(s) of ']};
+const PC_METRIC_TEXT={'DK-PERSIST-TASKS':['scheduledTaskCount','',' non-Windows scheduled task(s).'],'DK-PERSIST-SERVICES':['serviceCount','',' auto-start non-Windows service(s).'],'DK-PERSIST-WMI':['wmiConsumerCount','',' WMI consumer(s).'],'DK-SUSPICIOUS-PROC':['suspiciousProcessCount','',' flagged program(s).'],'DK-DEF-FULLSCAN':['defenderFullScanAgeDays','Last full scan was ',' day(s) ago.'],'DK-HOSTS':['hostsFlaggedCount','',' flagged redirect(s).'],'DK-DEF-SIG':['defenderSignatureAgeDays','Antivirus definitions are ',' day(s) old.'],'DK-DEF-QUICKSCAN':['defenderQuickScanAgeDays','Last quick scan was ',' day(s) ago.'],'DK-DEF-HISTORY':['defenderDetectionCount','',' past detection(s) reported.'],'DK-WIN-UPDATE':['windowsUpdateAgeDays','Last Windows update installed ',' day(s) ago.'],'DK-STARTUP':['startupCount','',' program(s) start with Windows.'],'DK-REMOTE-TOOLS':['remoteAccessToolCount','',' remote-access tool(s) found.'],'DK-EXT-CHROME':['chromeRiskyExtensionCount','',' broad-permission extension(s) of '],'DK-EXT-EDGE':['edgeRiskyExtensionCount','',' broad-permission extension(s) of '],'DK-FW-RULES':['fwFlaggedRuleCount','',' flagged firewall rule(s).']};
 let lastPcSig='';
-function pcSig(report){return report?JSON.stringify([report.scanId,report.pcConfirmation||null,report.checks||{},report.metrics||{}]):'';}
+function pcSig(report){return report?JSON.stringify([report.scanId,report.pcConfirmation||null,report.checks||{},report.metrics||{},firewallFixQueue,firewallFixLog]):'';}
 function pcMetricLine(code,report){const m=PC_METRIC_TEXT[code];if(!m||!report.metrics)return'';const v=report.metrics[m[0]];if(v===null||v===undefined)return'';
  let line=m[1]+v+m[2];
  if(code==='DK-EXT-CHROME'&&report.metrics.chromeExtensionCount!==null)line+=report.metrics.chromeExtensionCount+' total.';
@@ -165,11 +169,14 @@ function pcMetricLine(code,report){const m=PC_METRIC_TEXT[code];if(!m||!report.m
  return line;}
 function renderPc(report){
  const wrap=$('pcLatest');if(!wrap)return;
- if(isFree()){lastPcSig='free';wrap.replaceChildren(el('p','small',
+ if(isFree()){lastPcSig='free';const parts=[el('p','small',
   attention.pcWorthALook===null||attention.pcWorthALook===undefined
    ?'PC scanning detail is part of Knight. Your free scan still lists every device it finds. '+UPGRADE
-   :attention.pcWorthALook+' thing(s) worth a look on this computer'+(attention.deepFlagged?' (including '+attention.deepFlagged+' deep-check flag(s))':'')+' — Knight shows what and how to fix it. '+UPGRADE),helpLink('pc'));return}
- if(!report){lastPcSig='';wrap.replaceChildren(el('p','small','No PC check yet. Click “Scan My Home with DeviceKnight” on your desktop — the PC check runs automatically with the home scan.'));return}
+   :attention.pcWorthALook+' thing(s) worth a look on this computer'+(attention.deepFlagged?' (including '+attention.deepFlagged+' deep-check flag(s))':'')+' — Knight shows what and how to fix it. '+UPGRADE)];
+  if(attention.firewallFlagged)parts.push(el('p','small',attention.firewallFlagged+' firewall thing(s) worth a look on this computer — Knight shows what they are and can queue fixes you approve. '+UPGRADE));
+  parts.push(helpLink('pc'));wrap.replaceChildren(...parts);return}
+ lastPcReport=report;
+ if(!report){lastPcSig='';wrap.replaceChildren(el('p','small','No PC check yet. Click “Scan My Home with DeviceKnight” on your desktop — the PC check runs automatically with the home scan.'));renderFirewall(null,wrap);return}
  const sig=pcSig(report);if(sig===lastPcSig)return;lastPcSig=sig;
  wrap.replaceChildren();
  wrap.append(el('p','small','Last checked: '+(report.scannedAtUtc?new Date(report.scannedAtUtc).toLocaleString():'')+'. This checks settings only — it is not a clean verdict.'));
@@ -200,7 +207,7 @@ function renderPc(report){
      let r=await api({action:snoozed?'pc-confirm-undo':'pc-confirm'});
      if(r.ok){btn.textContent='Saved ✓';lastPcSig='';await poll();}else{btn.disabled=false;btn.textContent='Try again';$('dashMsg').textContent='That confirmation did not save. Please try again.';}});
     row.append(btn);}
-   wrap.append(row);});});renderDeep(report,wrap);}
+   wrap.append(row);});});renderDeep(report,wrap);renderFirewall(report,wrap);}
 
 function renderDeep(report,wrap){
  const deep=report.deep;const box=el('div','fwbox');
@@ -224,6 +231,126 @@ function renderDeep(report,wrap){
   if(r.ok){defenderScanQueued=true;btn.textContent='Defender quick scan queued — click your desktop shortcut';}
   else{btn.disabled=false;btn.textContent='Try again';}});
  box.append(btn);wrap.append(box,helpLink('pc','Get help with these PC findings →'));}
+const FW_PROFILE_LABELS={domain:'Work/domain network',private:'Home/private network',public:'Public network'};
+const FW_REASON_TEXT={'allow-any':'allows connections from anywhere','temp-appdata':'program lives in a temp or AppData folder','remote-tool':'belongs to a remote-access tool'};
+function fwFixLabel(action,target){
+ if(action==='enable-profile')return 'Turn the firewall on ('+(FW_PROFILE_LABELS[target]||target)+')';
+ if(action==='disable-profile')return 'Turn the firewall back off ('+(FW_PROFILE_LABELS[target]||target)+')';
+ if(action==='enable-logging')return 'Turn firewall logging on ('+(FW_PROFILE_LABELS[target]||target)+')';
+ if(action==='disable-logging')return 'Turn firewall logging back off ('+(FW_PROFILE_LABELS[target]||target)+')';
+ if(action==='set-network-private')return 'Set this network to private';
+ if(action==='set-network-public')return 'Set this network back to public';
+ if(action==='disable-rule')return 'Disable firewall rule “'+target+'”';
+ if(action==='enable-rule')return 'Re-enable firewall rule “'+target+'”';
+ return action+' '+target;}
+function fwUndoable(e){return e.result==='applied'&&(
+ (e.action==='enable-profile'&&e.prev===false)||(e.action==='enable-logging'&&e.prev===false)||
+ (e.action==='set-network-private'&&e.prev==='public')||(e.action==='disable-rule'&&e.prev===true));}
+function fwBoolText(v,on,off){return v===true?on:v===false?off:'Not reported';}
+function fwCountText(v){return v===null||v===undefined?'Not reported':String(v);}
+function renderFirewall(report,wrap){
+ const fw=report&&report.deep?report.deep.firewall:null;
+ if(!fw&&!firewallFixQueue.length&&!firewallFixLog.length&&!report)return;
+ const box=el('div','fwbox');box.append(el('h3','pcgroup','Firewall check'));
+ box.append(el('p','small','We recommend first and change nothing silently. A fix you approve here applies on the next scan on that PC — Windows may ask for admin permission, a snapshot of your firewall settings is saved on that PC first, and undo is available below after a fix applies. Your router’s firewall is not checked yet — that is phase 2.'));
+ if(!fw){box.append(el('p','small','Run a fresh scan with the latest DeviceKnight to add the firewall check: profiles, logging, network type, and rules worth a look.'));}
+ else{
+  ['domain','private','public'].forEach(name=>{const prof=(fw.profiles||{})[name]||{};
+   box.append(kv(FW_PROFILE_LABELS[name],
+    fwBoolText(prof.enabled,'Firewall on','Firewall OFF')+
+    ' · inbound default: '+(prof.defaultInbound||'not reported')+
+    ' · outbound default: '+(prof.defaultOutbound||'not reported')+
+    ' · logging: '+fwBoolText(prof.logging,'on','off')));});
+  box.append(kv('Windows Firewall service',fwBoolText(fw.serviceRunning,'Running','Not running')));
+  box.append(kv('This network type',fw.networkProfile?
+   fw.networkProfile+(fw.networkProfile==='private'?' (sharing with your own devices allowed)':
+    fw.networkProfile==='public'?' (stricter — normal for cafés, airports, and guest networks)':''):'Not reported'));
+  const rules=fw.rules||{};
+  box.append(kv('Inbound allow rules',fwCountText(rules.inboundAllow)),
+   kv('Allow-from-anywhere rules',fwCountText(rules.allowAny)),
+   kv('Temp/AppData program rules',fwCountText(rules.tempAppdata)),
+   kv('Remote-access tool rules',fwCountText(rules.remoteTools)));
+  const findings=[];
+  ['domain','private','public'].forEach(name=>{const prof=(fw.profiles||{})[name]||{};
+   if(prof.enabled===false)findings.push(['enable-profile',name,
+    'The firewall is off for your '+(FW_PROFILE_LABELS[name]||name).toLowerCase()+'. Turning it on blocks unsolicited incoming connections.']);
+   if(prof.logging===false)findings.push(['enable-logging',name,
+    'Firewall logging is off for your '+(FW_PROFILE_LABELS[name]||name).toLowerCase()+'. Logging keeps a record of blocked connections, which helps spot problems later.']);});
+  if(fw.networkProfile==='public'||fw.networkProfile==='mixed')
+   findings.push(['set-network-private','home',
+    'This network is set to '+fw.networkProfile+'. If this is your home network and you trust the devices on it, private allows sharing with your own printers and computers. Leave it public on networks you do not control.']);
+  const flaggedByName={};
+  (rules.flagged||[]).forEach(r=>{(flaggedByName[r.name]=flaggedByName[r.name]||[]).push(r.reason);});
+  Object.keys(flaggedByName).forEach(name=>findings.push(['disable-rule',name,
+   'Rule “'+name+'” '+flaggedByName[name].map(r=>FW_REASON_TEXT[r]||r).join(' and ')+
+   '. Disabling it stops that program accepting those connections; undo re-enables it.']));
+  if(fwConfirmKey&&!findings.some(([a,t])=>a+'|'+t===fwConfirmKey))fwConfirmKey='';
+  if(!findings.length)box.append(el('p','small','No firewall findings worth a look in the latest check. That covers this PC only — your router’s firewall is not checked yet (phase 2).'));
+  findings.forEach(([action,target,text])=>{
+   const row=el('div','device');row.append(el('span','bar orange'));
+   const main=el('div');main.append(el('b','',fwFixLabel(action,target)),document.createElement('br'),
+    el('span','small',text));row.append(main);
+   const queued=firewallFixQueue.some(q=>q.action===action&&q.target===target);
+   const key=action+'|'+target;
+   if(queued){const btn=el('button','upd','Fix queued — click “Scan My Home” to apply');btn.disabled=true;row.append(btn);}
+   else if(fwConfirmKey===key){
+    const confirmBox=el('div');
+    confirmBox.append(el('p','small','Queue this fix? It applies on the next scan on that PC, and Windows may ask for admin permission. A snapshot of your current firewall settings is saved on that PC first, undo is available here after it applies, and nothing changes silently — only this fix, only because you approved it.'));
+    const yes=el('button','upd','Yes, queue this fix');const no=el('button','upd','Cancel');
+    no.addEventListener('click',()=>{fwConfirmKey='';lastPcSig='';renderPc(lastPcReport);});
+    yes.addEventListener('click',async()=>{yes.disabled=true;yes.textContent='Queuing…';
+     let r=await api({action:'firewall-fix-request',fixAction:action,target});
+     let d=await r.json().catch(()=>({}));
+     if(r.ok){fwConfirmKey='';if(Array.isArray(d.firewallFixQueue))firewallFixQueue=d.firewallFixQueue;
+      $('dashMsg').textContent='Fix queued. Click “Scan My Home with DeviceKnight” on that PC to apply it — Windows may ask for admin permission.';
+      lastPcSig='';renderPc(lastPcReport);await poll();}
+     else{yes.disabled=false;yes.textContent='Try again';
+      $('dashMsg').textContent='That fix did not queue. Run a fresh scan first, then try again.';}});
+    confirmBox.append(yes,no);row.append(confirmBox);
+   }else{const btn=el('button','upd','Fix this');
+    btn.addEventListener('click',()=>{fwConfirmKey=key;lastPcSig='';renderPc(lastPcReport);});
+    row.append(btn);}
+   box.append(row);});
+ }
+ if(firewallFixQueue.length){box.append(el('h3','pcgroup','Queued firewall fixes'));
+  firewallFixQueue.forEach(q=>{const row=el('div','device');row.append(el('span','bar gray'));
+   const main=el('div');main.append(el('b','',fwFixLabel(q.action,q.target)+(q.undoOf?' (undo)':'')),
+    document.createElement('br'),el('span','small','Queued '+(q.requestedAt?new Date(q.requestedAt).toLocaleString():'')+
+    ' — applies on the next scan on that PC.'));
+   row.append(main);
+   const btn=el('button','upd','Cancel fix');
+   btn.addEventListener('click',async()=>{btn.disabled=true;btn.textContent='Cancelling…';
+    let r=await api({action:'firewall-fix-cancel',id:q.id});
+    let d=await r.json().catch(()=>({}));
+    if(r.ok){if(Array.isArray(d.firewallFixQueue))firewallFixQueue=d.firewallFixQueue;
+     lastPcSig='';renderPc(lastPcReport);await poll();}
+    else{btn.disabled=false;btn.textContent='Try again';}});
+   row.append(btn);box.append(row);});}
+ if(firewallFixLog.length){box.append(el('h3','pcgroup','Firewall fix history'));
+  [...firewallFixLog].reverse().forEach(e=>{const row=el('div','device');
+   const color=e.result==='applied'?'green':e.result==='needs-admin'?'orange':'gray';
+   row.append(el('span','bar '+color));
+   const resultText={applied:'Applied',failed:'Did not apply','needs-admin':'Needs admin permission — still queued for the next scan',skipped:'Skipped'}[e.result]||e.result;
+   const main=el('div');main.append(el('b','',fwFixLabel(e.action,e.target)+(e.undoOf?' (undo)':'')),
+    document.createElement('br'),el('span','small',resultText+(e.at?' · '+new Date(e.at).toLocaleString():'')));
+   row.append(main);
+   const alreadyUndone=firewallFixLog.some(x=>x.undoOf===e.id&&x.result==='applied');
+   const undoQueued=firewallFixQueue.some(q=>q.undoOf===e.id);
+   if(fwUndoable(e)&&!alreadyUndone){
+    const btn=el('button','upd',undoQueued?'Undo queued — click “Scan My Home” to apply':'Undo this fix');
+    btn.disabled=undoQueued;
+    btn.addEventListener('click',async()=>{btn.disabled=true;btn.textContent='Queuing undo…';
+     let r=await api({action:'firewall-fix-undo',id:e.id});
+     let d=await r.json().catch(()=>({}));
+     if(r.ok){if(Array.isArray(d.firewallFixQueue))firewallFixQueue=d.firewallFixQueue;
+      $('dashMsg').textContent='Undo queued. Click “Scan My Home with DeviceKnight” on that PC to apply it.';
+      lastPcSig='';renderPc(lastPcReport);await poll();}
+     else{btn.disabled=false;btn.textContent='Try again';
+      $('dashMsg').textContent='That undo did not queue. Please try again.';}});
+    row.append(btn);}
+   box.append(row);});}
+ wrap.append(box);}
+
 function dayName(iso){try{return new Date(iso).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});}catch{return'';}}
 let lastChangesKey='';
 function renderChanges(events){
@@ -268,7 +395,7 @@ function renderProof(proof){
  box.style.display='block';list.replaceChildren();
  const rows=[['Scans run',proof.scans],['Devices on your network now',proof.devicesNow],
  ['New devices spotted',proof.newDevices],['Firmware changes confirmed by scan',proof.firmwareChangesObserved],
- ['Update guidance requested',proof.guidanceRequested],['Confirmed up to date by you',proof.ownerConfirmations||0],['Firmware checks run',proof.firmwareChecks],['Deep threat checks run',proof.deepThreatChecks||0],['Defender scans run',proof.defenderScansRun||0],
+ ['Update guidance requested',proof.guidanceRequested],['Confirmed up to date by you',proof.ownerConfirmations||0],['Firmware checks run',proof.firmwareChecks],['Deep threat checks run',proof.deepThreatChecks||0],['Defender scans run',proof.defenderScansRun||0],['Firewall fixes applied',proof.firewallFixesApplied||0],
  ['Devices needing attention now',proof.needingAttentionNow]];
  if(proof.attentionNetChange!==null&&proof.attentionNetChange!==undefined)
   rows.push(['Change in devices needing attention (30 days)',(proof.attentionNetChange>0?'+':'')+proof.attentionNetChange]);

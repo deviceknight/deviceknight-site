@@ -3,6 +3,9 @@
 // stored reports and the session paste endpoint keep working).
 // schemaVersion 2 = automatic this-PC check run by the DeviceKnight
 // scanner shortcut (expanded codes + bounded numeric metrics only).
+// schemaVersion 3 = deep threat check (deep section).
+// schemaVersion 4 = v3 + deep.firewall (profiles/service/network
+// profile/flagged rules + results of owner-approved firewall fixes).
 //
 // Strict by design: exact field set, exact check codes per version, exact status
 // vocabulary, and the three capabilities Sentinel v1 does not have
@@ -47,6 +50,31 @@ export const SENTINEL_V3_CHECK_CODES = [
   ...SENTINEL_V3_EXTRA_CODES,
   ...SENTINEL_V2_CHECK_CODES.slice(-3),
 ];
+// v4 additions: firewall check (paid/pilot). Flagged rule names are
+// bounded (<=60, no paths) in deep.firewall; metrics are counts only.
+export const SENTINEL_V4_EXTRA_CODES = [
+  "DK-FW-RULES", "DK-FW-LOGGING", "DK-NET-PROFILE", "DK-FW-SERVICE",
+];
+export const SENTINEL_V4_CHECK_CODES = [
+  ...SENTINEL_V3_CHECK_CODES.slice(0, -3),
+  ...SENTINEL_V4_EXTRA_CODES,
+  ...SENTINEL_V3_CHECK_CODES.slice(-3),
+];
+export const SENTINEL_V4_METRIC_KEYS = [
+  "fwAllowAnyCount", "fwFlaggedRuleCount", "fwRemoteRuleCount",
+];
+// Firewall fix vocabulary. Only the first four actions are directly
+// requestable from the dashboard (and only against a current
+// finding); the inverse actions exist solely so an applied fix can
+// be undone. The scanner reports results for either set.
+export const FIREWALL_FIX_ACTIONS = [
+  "enable-profile", "disable-profile", "enable-logging", "disable-logging",
+  "set-network-private", "set-network-public", "disable-rule", "enable-rule",
+];
+export const FIREWALL_REQUESTABLE_ACTIONS = [
+  "enable-profile", "enable-logging", "set-network-private", "disable-rule",
+];
+export const FIREWALL_PROFILES = ["domain", "private", "public"];
 export const SENTINEL_V3_METRIC_KEYS = [
   "scheduledTaskCount", "serviceCount", "wmiConsumerCount",
   "suspiciousProcessCount", "remoteRunningCount",
@@ -64,6 +92,7 @@ const METRIC_MAX = {
   startupCount: 1000, remoteAccessToolCount: 100,
   chromeExtensionCount: 1000, chromeRiskyExtensionCount: 1000,
   edgeExtensionCount: 1000, edgeRiskyExtensionCount: 1000,
+  fwAllowAnyCount: 10000, fwFlaggedRuleCount: 10000, fwRemoteRuleCount: 10000,
   scheduledTaskCount: 10000, serviceCount: 10000, wmiConsumerCount: 1000,
   suspiciousProcessCount: 100, remoteRunningCount: 100,
   defenderFullScanAgeDays: 3650, hostsEntryCount: 100000, hostsFlaggedCount: 100000,
@@ -104,6 +133,10 @@ export const SENTINEL_CHECK_LABELS = {
   "DK-PROXY": "Proxy settings",
   "DK-DNS": "DNS settings",
   "DK-ASSISTIVE": "Accessibility tools (neutral listing)",
+  "DK-FW-RULES": "Firewall rules worth a look",
+  "DK-FW-LOGGING": "Firewall logging",
+  "DK-NET-PROFILE": "Network type (private/public)",
+  "DK-FW-SERVICE": "Windows Firewall service",
   "DK-KEYLOGGER": "Keylogger / spyware detection",
   "DK-TRACKING": "Tracker detection",
   "DK-MALWARE": "Malware file scan",
@@ -217,8 +250,92 @@ function exactKeys(obj, keys, msg) {
   const ks = Object.keys(obj);
   if (ks.length !== keys.length || !keys.every((k) => k in obj)) bad(msg);
 }
-export function validateDeep(input) {
-  exactKeys(input, ["persistence","remoteTools","suspiciousProcesses","defender","hosts","proxy","dns","assistiveTools","defenderScan"], "invalid deep section");
+const FW_DEFAULTS = ["block", "allow", "not-configured"];
+const FW_FLAG_REASONS = ["allow-any", "temp-appdata", "remote-tool"];
+const FW_FIX_RESULTS = ["applied", "failed", "needs-admin", "skipped"];
+const FW_FIX_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+// Target shape depends on the action: a profile name, "home" for the
+// network-type switch, or a bounded rule name (never a path).
+export function validFirewallTarget(action, target) {
+  if (typeof target !== "string") return false;
+  if (["enable-profile", "disable-profile", "enable-logging", "disable-logging"].includes(action)) {
+    return FIREWALL_PROFILES.includes(target);
+  }
+  if (action === "set-network-private" || action === "set-network-public") return target === "home";
+  if (action === "disable-rule" || action === "enable-rule") return DEEP_NAME_RE.test(target);
+  return false;
+}
+function fwDefault(v) {
+  if (v === null || v === undefined) return null;
+  if (!FW_DEFAULTS.includes(v)) bad("invalid firewall default action");
+  return v;
+}
+export function validateFirewall(input) {
+  exactKeys(input, ["profiles", "serviceRunning", "networkProfile", "rules", "fixes"],
+    "invalid firewall section");
+  exactKeys(input.profiles, FIREWALL_PROFILES, "invalid firewall profiles");
+  const profiles = {};
+  for (const name of FIREWALL_PROFILES) {
+    const prof = input.profiles[name];
+    exactKeys(prof, ["enabled", "defaultInbound", "defaultOutbound", "logging"],
+      "invalid firewall profile");
+    profiles[name] = {
+      enabled: deepBool(prof.enabled),
+      defaultInbound: fwDefault(prof.defaultInbound),
+      defaultOutbound: fwDefault(prof.defaultOutbound),
+      logging: deepBool(prof.logging),
+    };
+  }
+  if (input.networkProfile !== null &&
+      !["private", "public", "domain", "mixed"].includes(input.networkProfile)) {
+    bad("invalid firewall network profile");
+  }
+  exactKeys(input.rules, ["inboundAllow", "allowAny", "tempAppdata", "remoteTools", "flagged"],
+    "invalid firewall rules");
+  if (!Array.isArray(input.rules.flagged) || input.rules.flagged.length > 10) {
+    bad("invalid firewall flagged rules");
+  }
+  const flagged = input.rules.flagged.map((r) => {
+    exactKeys(r, ["name", "reason"], "invalid firewall flagged rule");
+    if (typeof r.name !== "string" || !DEEP_NAME_RE.test(r.name)) bad("invalid firewall rule name");
+    if (!FW_FLAG_REASONS.includes(r.reason)) bad("invalid firewall flag reason");
+    return { name: r.name, reason: r.reason };
+  });
+  if (!Array.isArray(input.fixes) || input.fixes.length > 10) bad("invalid firewall fixes");
+  const seenFixIds = new Set();
+  const fixes = input.fixes.map((f) => {
+    exactKeys(f, ["id", "action", "target", "result", "prev"], "invalid firewall fix");
+    if (typeof f.id !== "string" || !FW_FIX_ID_RE.test(f.id)) bad("invalid firewall fix id");
+    if (seenFixIds.has(f.id)) bad("duplicate firewall fix id");
+    seenFixIds.add(f.id);
+    if (!FIREWALL_FIX_ACTIONS.includes(f.action)) bad("invalid firewall fix action");
+    if (!validFirewallTarget(f.action, f.target)) bad("invalid firewall fix target");
+    if (!FW_FIX_RESULTS.includes(f.result)) bad("invalid firewall fix result");
+    // prev = the setting before the fix, so undo can restore exactly
+    // it. Boolean, bounded path-free string, or null (unknown).
+    if (f.prev !== null && typeof f.prev !== "boolean" &&
+        (typeof f.prev !== "string" || !DEEP_NAME_RE.test(f.prev))) {
+      bad("invalid firewall fix prev");
+    }
+    return { id: f.id, action: f.action, target: f.target, result: f.result, prev: f.prev };
+  });
+  return {
+    profiles,
+    serviceRunning: deepBool(input.serviceRunning),
+    networkProfile: input.networkProfile,
+    rules: {
+      inboundAllow: deepCount(input.rules.inboundAllow, 10000),
+      allowAny: deepCount(input.rules.allowAny, 10000),
+      tempAppdata: deepCount(input.rules.tempAppdata, 10000),
+      remoteTools: deepCount(input.rules.remoteTools, 10000),
+      flagged,
+    },
+    fixes,
+  };
+}
+export function validateDeep(input, schemaVersion = 3) {
+  const deepKeys = ["persistence","remoteTools","suspiciousProcesses","defender","hosts","proxy","dns","assistiveTools","defenderScan"];
+  exactKeys(input, schemaVersion >= 4 ? [...deepKeys, "firewall"] : deepKeys, "invalid deep section");
   exactKeys(input.persistence, ["runKeys","startupFolder","scheduledTasks","services","wmiConsumers","flagged"], "invalid deep persistence");
   exactKeys(input.defender, ["cloudProtection","fullScanAgeDays"], "invalid deep defender");
   exactKeys(input.hosts, ["entries","flagged"], "invalid deep hosts");
@@ -264,6 +381,7 @@ export function validateDeep(input) {
     dns: { mode: input.dns.mode },
     assistiveTools: deepNames(input.assistiveTools),
     defenderScan: { ran: input.defenderScan.ran, result },
+    ...(schemaVersion >= 4 ? { firewall: validateFirewall(input.firewall) } : {}),
   };
 }
 
@@ -273,12 +391,13 @@ export function validateDeep(input) {
 // reports, whose scan time legitimately ages past the ingest window.
 export function validateSentinelReport(input, { now = Date.now(), enforceWindow = true } = {}) {
   if (!isPlainObject(input)) bad("invalid sentinel report");
-  if (![1, 2, 3].includes(input.schemaVersion)) bad("unsupported sentinel schema version");
+  if (![1, 2, 3, 4].includes(input.schemaVersion)) bad("unsupported sentinel schema version");
   const fields = input.schemaVersion >= 2 ? REPORT_FIELDS_V2 : REPORT_FIELDS_V1;
-  const codes = input.schemaVersion === 3 ? SENTINEL_V3_CHECK_CODES
+  const codes = input.schemaVersion === 4 ? SENTINEL_V4_CHECK_CODES
+    : input.schemaVersion === 3 ? SENTINEL_V3_CHECK_CODES
     : input.schemaVersion === 2 ? SENTINEL_V2_CHECK_CODES : SENTINEL_CHECK_CODES;
   const keys = Object.keys(input);
-  const allowed = input.schemaVersion === 3 ? [...fields, "identity", "deep"]
+  const allowed = input.schemaVersion >= 3 ? [...fields, "identity", "deep"]
     : input.schemaVersion === 2 ? [...fields, "identity"] : fields;
   if (!fields.every((f) => f in input) || keys.some((k) => !allowed.includes(k))) {
     bad("invalid sentinel report fields");
@@ -324,13 +443,14 @@ export function validateSentinelReport(input, { now = Date.now(), enforceWindow 
   };
   if (input.schemaVersion >= 2) {
     out.metrics = validateMetrics(input.metrics,
-      input.schemaVersion === 3 ? [...SENTINEL_METRIC_KEYS, ...SENTINEL_V3_METRIC_KEYS] : SENTINEL_METRIC_KEYS);
+      input.schemaVersion === 4 ? [...SENTINEL_METRIC_KEYS, ...SENTINEL_V3_METRIC_KEYS, ...SENTINEL_V4_METRIC_KEYS]
+      : input.schemaVersion === 3 ? [...SENTINEL_METRIC_KEYS, ...SENTINEL_V3_METRIC_KEYS] : SENTINEL_METRIC_KEYS);
     const identity = validatePcIdentity(input.identity);
     if (identity) out.identity = identity;
   }
-  if (input.schemaVersion === 3) {
+  if (input.schemaVersion >= 3) {
     if (!("deep" in input)) bad("invalid deep section");
-    out.deep = validateDeep(input.deep);
+    out.deep = validateDeep(input.deep, input.schemaVersion);
   }
   return out;
 }

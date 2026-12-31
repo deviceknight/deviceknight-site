@@ -203,7 +203,10 @@ export function proofReport(rec, analyzedDevices, now = Date.now()) {
       .filter((c) => withinDays(c.at, now, 30)).length,
     firmwareChecks: fwChecks.length,
     deepThreatChecks: (Array.isArray(rec?.sentinelReports) ? rec.sentinelReports : [])
-      .filter((r) => r?.schemaVersion === 3 && withinDays(r.receivedAt || r.scannedAtUtc, now, 30)).length,
+      .filter((r) => r?.schemaVersion >= 3 && withinDays(r.receivedAt || r.scannedAtUtc, now, 30)).length,
+    // Owner-approved firewall fixes the scanner reported applied.
+    firewallFixesApplied: (Array.isArray(rec?.firewallFixLog) ? rec.firewallFixLog : [])
+      .filter((f) => f?.result === "applied" && withinDays(f.at, now, 30)).length,
     defenderScansRun: (Array.isArray(rec?.defenderScanLog) ? rec.defenderScanLog : [])
       .filter((s) => withinDays(s.at, now, 30)).length,
     needingAttentionNow: needingAttention,

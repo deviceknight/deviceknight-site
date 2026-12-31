@@ -64,5 +64,15 @@ export function attentionCounts(devices, sentinelLatest, changeEvents) {
     (deep.persistence?.flagged?.length || 0) + (deep.hosts?.flagged || 0) : null;
   const out = { needingAttention, pcWorthALook, changes };
   if (deepFlagged != null) out.deepFlagged = deepFlagged;
+  // Firewall tease: one count only (flagged rules + profiles off +
+  // logging off + a public/mixed network type), never which ones.
+  // null when the latest report carries no firewall data.
+  const fw = deep?.firewall;
+  out.firewallFlagged = fw
+    ? (fw.rules?.flagged?.length || 0)
+      + ["domain", "private", "public"].filter((n) => fw.profiles?.[n]?.enabled === false).length
+      + ["domain", "private", "public"].filter((n) => fw.profiles?.[n]?.logging === false).length
+      + (fw.networkProfile === "public" || fw.networkProfile === "mixed" ? 1 : 0)
+    : null;
   return out;
 }
