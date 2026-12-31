@@ -32,22 +32,42 @@ export async function hashPassword(password) {
   };
 }
 
+// Stored params are server-written, but a corrupt record must not be
+// able to turn one login attempt into unbounded scrypt work: only
+// sane ranges verify, anything else fails closed (QA Dec 31 pass 5).
+function saneParams(p) {
+  const params = { ...PARAMS, ...(p && typeof p === "object" ? p : {}) };
+  const { N, r, p: par, keylen } = params;
+  const ok = Number.isInteger(N) && N >= 1024 && N <= 65536 &&
+    (N & (N - 1)) === 0 &&
+    Number.isInteger(r) && r >= 1 && r <= 16 &&
+    Number.isInteger(par) && par >= 1 && par <= 4 &&
+    Number.isInteger(keylen) && keylen >= 32 && keylen <= 128;
+  return ok ? { N, r, p: par, keylen } : null;
+}
+
 export async function verifyPassword(password, rec) {
-  if (typeof password !== "string" || !rec?.passwordHash || !rec?.passwordSalt) {
-    // Spend comparable time so "no such account / no password set"
-    // is not distinguishable from "wrong password" by timing.
-    await scryptAsync(String(password || ""), randomBytes(16), PARAMS.keylen, PARAMS).catch(() => {});
+  const params = saneParams(rec?.passwordParams);
+  const salt = typeof rec?.passwordSalt === "string"
+    ? Buffer.from(rec.passwordSalt, "base64") : null;
+  const expected = typeof rec?.passwordHash === "string"
+    ? Buffer.from(rec.passwordHash, "base64") : null;
+  if (typeof password !== "string" || password.length > PASSWORD_MAX ||
+      !params || !salt || salt.length < 8 || salt.length > 64 ||
+      !expected || expected.length < 16 || expected.length > 128) {
+    // Spend comparable (bounded) time so "no such account / no
+    // password set / over-long password" is not distinguishable from
+    // "wrong password" by timing.
+    await scryptAsync(String(password || "").slice(0, PASSWORD_MAX),
+      randomBytes(16), PARAMS.keylen, PARAMS).catch(() => {});
     return false;
   }
-  const params = { ...PARAMS, ...(rec.passwordParams || {}) };
   let derived;
   try {
-    derived = Buffer.from(await scryptAsync(
-      password, Buffer.from(rec.passwordSalt, "base64"), params.keylen, params));
+    derived = Buffer.from(await scryptAsync(password, salt, params.keylen, params));
   } catch {
     return false;
   }
-  const expected = Buffer.from(rec.passwordHash, "base64");
   return derived.length === expected.length && timingSafeEqual(derived, expected);
 }
 
