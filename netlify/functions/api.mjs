@@ -875,8 +875,12 @@ export function createHandler(store, env = process.env) {
         return json({ ok: true, hasPassword: true });
       }
       if (action === "download-token") {
-        const uploadToken = await issueUploadToken(store, rec);
-        return json({ downloadName: downloadName(uploadToken) });
+        // Downloads paused until the scanner is signed and independently
+        // tested. Refuse to issue a personal download name; registration,
+        // sign-in, dashboard, export and delete remain available. Existing
+        // pairing is preserved server-side for the signed release.
+        return json({ error: "downloads_paused",
+          message: "Downloads are paused until the scanner is signed and independently tested." }, 503);
       }
       if (action === "scan") {
         await writeHomeMerged(store, sessionCode, rec, (latest) => { latest.scanRequested = true; });
