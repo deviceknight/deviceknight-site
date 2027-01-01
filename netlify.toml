@@ -24,3 +24,13 @@
   to = "/404.html"
   status = 404
   force = true
+
+# Downloads paused until the scanner is signed and independently tested.
+# force=true so this wins over the static file that exists on disk.
+# Also blocks version.json, so installed copies cannot self-update to an
+# unsigned build during the hold. Remove only for the signed release.
+[[redirects]]
+  from = "/downloads/*"
+  to = "/404.html"
+  status = 404
+  force = true
